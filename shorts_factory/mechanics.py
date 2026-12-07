@@ -241,7 +241,9 @@ class SplitOverflow(Mechanic):
             self.P[hit] = c + nrm * (self.R - self.br - 0.3)
             idx = np.nonzero(hit)[0][out]
             if len(idx):
-                roll = self.rng.random(len(idx)) < self.p["split_p"]
+                # chance falls with sqrt(count): growth is roughly quadratic instead of
+                # exponential, so the middle of the video is busy, not empty
+                roll = self.rng.random(len(idx)) < min(1.0, self.p["split_p"] / math.sqrt(len(self.P)))
                 kids = idx[roll]
                 room = self.target - len(self.P)
                 kids = kids[:max(0, room)]

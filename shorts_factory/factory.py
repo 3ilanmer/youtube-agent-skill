@@ -82,7 +82,7 @@ def sample_concept(rng, history, force=None):
             key = (p["rings"], p["alternate"], round(p["twist"], 2))
         elif mech == "split_overflow":
             p = {"target": int(rng.choice([256, 300, 365, 400, 500, 512, 666, 777, 999])),
-                 "gravity": float(rng.uniform(600, 1300)), "split_p": 0.2,
+                 "gravity": float(rng.uniform(600, 1300)), "split_p": 1.5,
                  "bar": bool(rng.random() < 0.6), "bar_speed": float(rng.uniform(0.8, 2.2) * rng.choice([-1, 1]))}
             key = (p["target"], p["bar"])
         elif mech == "grow_ball":
@@ -150,7 +150,7 @@ def draw_frame(writer, mech, t, hook, bg):
     writer.push()
 
 
-TUNE = {"ring_escape": ("gap_deg", 1, 8, 120), "split_overflow": ("split_p", 1, 0.01, 1.0),
+TUNE = {"ring_escape": ("gap_deg", 1, 8, 120), "split_overflow": ("split_p", 1, 0.05, 40.0),
         "grow_ball": ("dr", 1, 0.3, 30)}
 
 
