@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from engine import (CX, CY, FPS, H, W, Particles, confetti, glow_circle, pal_color,
+from engine import (CX, CY, FPS, H, W, Particles, confetti, glow_circle, midi_freq, pal_color,
                     scale_freq, text, wrap_text)
 
 TAU = 2 * math.pi
@@ -48,6 +48,15 @@ class Mechanic:
         if not self.render:
             return
         m = self.music
+        if idx is None and m.get("melody"):
+            mel = m["melody"]
+            if kind == "hit":
+                semis = mel[self.note_i % len(mel)]
+                self.note_i += 1
+            else:  # pops/booms reuse the last note so they don't skip ahead in the tune
+                semis = mel[(self.note_i - 1) % len(mel)]
+            self.events.append((t, midi_freq(m["root"] + 12 + semis), gain, kind))
+            return
         if idx is None:
             n = len(m["scale"]) * octave_span
             # up-and-down arpeggio so the melody never jumps back to the bottom

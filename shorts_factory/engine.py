@@ -34,7 +34,12 @@ PALETTES = {
     "mint":      {"bg": (0.01, 0.04, 0.04), "h0": 0.33, "h1": 0.55, "s": 0.70, "v": 1.0},
     "fire":      {"bg": (0.04, 0.01, 0.00), "h0": -0.02, "h1": 0.14, "s": 0.90, "v": 1.0},
     "ice":       {"bg": (0.01, 0.02, 0.05), "h0": 0.52, "h1": 0.66, "s": 0.45, "v": 1.0},
+    # seasonal: red -> gold -> green, and icy blue/white
+    "xmas":      {"bg": (0.01, 0.03, 0.03), "h0": -0.02, "h1": 0.38, "s": 0.85, "v": 1.0},
+    "winter":    {"bg": (0.01, 0.02, 0.06), "h0": 0.50, "h1": 0.72, "s": 0.35, "v": 1.0},
 }
+
+SEASONAL_PALETTES = ("xmas", "winter")
 
 
 def pal_color(pal: dict, u: float):
@@ -56,6 +61,26 @@ SCALES = {
 }
 
 INSTRUMENTS = ["marimba", "bell", "glass", "pluck", "kalimba"]
+
+# Public-domain carols as semitone offsets from the tonic (major key), one note per hit.
+# Titles like "Guess the song! One note per bounce" use these.
+MELODIES = {
+    "jingle_bells": [4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4, 5, 5, 5, 5, 5, 4, 4, 4, 4, 2, 2, 4, 2, 7,
+                     4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4, 5, 5, 5, 5, 5, 4, 4, 4, 7, 7, 5, 2, 0],
+    "we_wish_you": [-5, 0, 0, 2, 0, -1, -3, -3, -3, 2, 2, 4, 2, 0, -1, -5, -5, 4, 4, 5, 4, 2, 0, -3,
+                    -5, -5, -3, 2, -1, 0],
+    "deck_the_halls": [7, 5, 4, 2, 0, 2, 4, 0, 2, 4, 5, 2, 4, 2, 0, -1, 0,
+                       7, 5, 4, 2, 0, 2, 4, 0, 2, 4, 5, 2, 4, 2, 0, -1, 0,
+                       2, 4, 5, 2, 4, 5, 7, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7,
+                       7, 5, 4, 2, 0, 2, 4, 0, 9, 9, 9, 7, 5, 4, 2, 0],
+    "o_christmas_tree": [-5, 0, 0, 0, 2, 4, 4, 4, 4, 2, 4, 5, -1, 2, 0],
+    "silent_night": [7, 9, 7, 4, 7, 9, 7, 4, 14, 14, 11, 12, 12, 7, 9, 9, 12, 11, 9, 7, 9, 7, 4,
+                     9, 9, 12, 11, 9, 7, 9, 7, 4, 14, 14, 17, 14, 11, 12, 16, 12, 7, 4, 7, 5, 2, 0],
+}
+
+
+def midi_freq(midi: float) -> float:
+    return 440.0 * 2 ** ((midi - 69) / 12)
 
 
 def scale_freq(root_midi: int, scale: list[int], idx: int) -> float:
@@ -240,6 +265,27 @@ def confetti(parts: Particles, rng, pal, n=260, x=CX, y=CY, speed=1400):
     pts = np.tile([x, y], (n, 1)) + rng.normal(0, 8, (n, 2))
     cols = np.array([pal_color(pal, u) for u in rng.uniform(0, 1, n)])
     parts.burst(pts, vel, cols, size=7, life=2.2)
+
+
+class Snow:
+    """Deterministic snowfall layer (a pure function of time, so it loops cleanly)."""
+
+    def __init__(self, n=140, seed=7):
+        r = np.random.default_rng(seed)
+        self.x0 = r.uniform(0, W, n)
+        self.y0 = r.uniform(0, H, n)
+        self.sp = r.uniform(40, 140, n)
+        self.size = r.uniform(1.5, 5.0, n)
+        self.sway = r.uniform(10, 40, n)
+        self.ph = r.uniform(0, 2 * np.pi, n)
+
+    def draw(self, cr, t):
+        y = (self.y0 + self.sp * t) % (H + 20) - 10
+        x = self.x0 + self.sway * np.sin(t * 0.8 + self.ph)
+        for xi, yi, si in zip(x, y, self.size):
+            cr.set_source_rgba(1, 1, 1, 0.12 + 0.08 * si)
+            cr.arc(xi, yi, si, 0, 2 * math.pi)
+            cr.fill()
 
 
 # ------------------------------------------------------------------- video io
