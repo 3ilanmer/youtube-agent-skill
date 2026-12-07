@@ -29,9 +29,12 @@ def test_every_template_makes_a_valid_title():
             class Probe:
                 bounces = 157
 
-            _, full, tags = factory.make_title(concept, RULES, rng, Probe())
+            _, full, tags, hook = factory.make_title(concept, RULES, rng, Probe())
             factory.check_title(full, RULES)  # raises on a broken rule
             assert 2 <= len(tags) <= 3 and "{" not in full
+            assert hook and not factory.EMOJI_RE.search(hook)
+            if "{EMOJI_SHAPE}" in tpl:
+                assert hook == "Multiplying balls inside a tree"
 
 
 def test_check_title_rejects_rule_breakers():

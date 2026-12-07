@@ -237,6 +237,9 @@ def sample_concept(rng, history, rules, force=None, month=None):
         song = bool(music["melody"]) and rng.random() < 0.5
         cands = [SONG_TEMPLATE] if song else templates_for(mech, rules)
         fresh = [c for c in cands if c.split(" #")[0] not in recent_titles] or cands
+        numbered = [c for c in fresh if "{N}" in c]
+        if numbered and N is not None and rng.random() < 0.7:  # numbers in titles: 1.33x
+            fresh = numbered
         template = str(rng.choice(fresh))
         return {"mechanic": mech, "palette": pal, "music": music, "params": p, "signature": sig,
                 "variant": variant, "window": window, "winter": winter, "template": template, "N": N}
@@ -250,6 +253,10 @@ def make_title(concept, rules, rng, mech_obj=None):
     if concept["mechanic"] == "grow_ball" and mech_obj is not None:
         fill["N"] = int(math.ceil(mech_obj.bounces / 10.0) * 10)
     title = concept["template"].format(**fill)
+    screen = dict(fill)
+    if "EMOJI_SHAPE" in fill:  # on screen the emoji becomes its word ("... inside a tree")
+        screen["EMOJI_SHAPE"] = SHAPES[concept["params"]["shape"]]["word"].lower()
+    hook = on_screen_hook(concept["template"].format(**screen))
     pool = rules["title"]["hashtags"]["pool"]
     lo, hi = rules["title"]["hashtags"]["count"]
     k = int(rng.integers(lo, hi + 1))
@@ -257,7 +264,7 @@ def make_title(concept, rules, rng, mech_obj=None):
     tags = (["#satisfying"] + middle[:max(0, k - 2)] + ["#shorts"])[:k]
     full = f"{title} {' '.join(tags)}"
     check_title(full, rules)
-    return title, full, tags
+    return title, full, tags, hook
 
 
 def on_screen_hook(title):
@@ -390,8 +397,7 @@ def produce(out_dir, rng, history, rules, force=None):
         probe, _ = make(dict(concept), seed, rng)
         probe.render = False
         run(probe, concept["window"][1] + 4)
-    title, full_title, tags = make_title(concept, rules, rng, probe)
-    hook = on_screen_hook(title)
+    title, full_title, tags, hook = make_title(concept, rules, rng, probe)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     vid = f"{stamp}-{concept['mechanic']}"
     path = os.path.join(out_dir, vid + ".mp4")
