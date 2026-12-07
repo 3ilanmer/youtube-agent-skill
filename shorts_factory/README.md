@@ -29,3 +29,10 @@ growth) until the action lands between 32 and 55 seconds, then the identical run
 
 Nothing here uploads anything. Each video comes with a `.json` holding title, description and
 hashtags for you to paste.
+
+## Cross-posting to TikTok and Instagram Reels
+
+`python platforms.py <folder>` reads every factory `.json` in a folder and writes `<id>.platforms.json`
+(YouTube Shorts title, TikTok caption, Reels caption, at most 5 hashtags for Instagram, no `#shorts` on
+TikTok) plus `posting_plan.md`, a checklist that puts each video in the 09:00 / 15:00 / 19:00 / 00:00
+Istanbul slots, stronger mechanics first. It publishes nothing.
