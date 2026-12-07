@@ -1,6 +1,6 @@
 # shorts_factory
 
-Renders original "oddly satisfying" physics Shorts (1080x1920, 60 fps, synced sound) from code.
+Renders original "oddly satisfying" physics Shorts for Orbit Bliss (@orbitbliss) (1080x1920, 60 fps, synced sound) from code.
 No AI video credits, no stock footage: every frame is drawn by the simulation.
 
 ```bash

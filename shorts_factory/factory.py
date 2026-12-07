@@ -22,7 +22,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from engine import (CX, FPS, H, INSTRUMENTS, PALETTES, SCALES, W, Synth,  # noqa: E402
-                    VideoWriter, render_audio, wrap_text)
+                    VideoWriter, render_audio, text, wrap_text)
 import cairo  # noqa: E402
 from mechanics import MECHANICS  # noqa: E402
 
@@ -51,7 +51,16 @@ TAGS = {
     "pendulum_wave": ["#pendulumwave", "#satisfying", "#physics", "#asmr", "#shorts"],
 }
 
+BRAND = "Orbit Bliss"
+HANDLE = "@orbitbliss"
+
 TARGET = (32.0, 55.0)  # seconds of action before the finale
+
+
+def description(hook, mech_name):
+    return (f"{hook}\n\nOriginal physics simulation by {BRAND}, rendered frame by frame with synced sound. "
+            f"New satisfying physics every day: subscribe {HANDLE}\n\n"
+            + " ".join(TAGS[mech_name] + ["#orbitbliss"]))
 
 
 def load_log():
@@ -145,6 +154,7 @@ def draw_frame(writer, mech, t, hook, bg):
     mech.parts.draw(cr)
     mech.hud(cr, t)
     wrap_text(cr, hook.upper(), CX, 250, 60 if len(hook) < 28 else 52)
+    text(cr, HANDLE, CX, 1625, 30, (1, 1, 1), 0.45, shadow=False)
     if mech.done_t is not None and t >= mech.done_t:
         mech.finale_draw(cr, t)
     writer.push()
@@ -201,8 +211,7 @@ def produce(out_dir, rng, history, force=None):
         "id": vid, "created_utc": stamp, "mechanic": mech_name, "signature": sig, "seed": seed,
         "palette": pal, "music": music, "params": params, "hook": hook,
         "title": title[:100],
-        "description": f"{hook}\n\nOriginal physics simulation, rendered frame by frame with synced sound.\n\n"
-                       + " ".join(TAGS[mech_name]),
+        "description": description(hook, mech_name),
         "hashtags": TAGS[mech_name], "duration_s": round(end_t, 2), "file": os.path.basename(path),
         "render_seconds": round(time.time() - t_start, 1),
         "loop_note": "Ends on the payoff; first frame shows the hook so a replay reads as a loop.",

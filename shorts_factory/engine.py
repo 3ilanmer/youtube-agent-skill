@@ -183,6 +183,16 @@ def wrap_text(cr, s, x, y, size, max_w=940, rgb=(1, 1, 1), alpha=1.0):
             cur = trial
     if cur:
         lines.append(cur)
+    if len(lines) == 2:
+        # balance two lines so a single word is never left alone on the second
+        best = None
+        for k in range(1, len(words)):
+            a, b = " ".join(words[:k]), " ".join(words[k:])
+            wmax = max(cr.text_extents(a).x_advance, cr.text_extents(b).x_advance)
+            if wmax <= max_w and (best is None or wmax < best[0]):
+                best = (wmax, [a, b])
+        if best:
+            lines = best[1]
     lh = size * 1.18
     y0 = y - lh * (len(lines) - 1) / 2
     for i, ln in enumerate(lines):
