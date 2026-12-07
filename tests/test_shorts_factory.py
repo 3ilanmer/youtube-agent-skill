@@ -1,0 +1,113 @@
+"""Checks on shorts_factory: title rules, length windows, no repeats, determinism, tuning."""
+import collections
+import json
+import os
+import sys
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("cairo")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "shorts_factory"))
+
+import factory  # noqa: E402
+from shapes import SHAPES, inside  # noqa: E402
+
+RULES = factory.DEFAULT_RULES
+LIVE = ["split_shape", "ring_tunnel", "giant_ball", "saw_cut", "color_war", "grow_ball"]
+
+
+def test_every_template_makes_a_valid_title():
+    rng = np.random.default_rng(0)
+    for mech in LIVE:
+        for tpl in factory.templates_for(mech, RULES) + [factory.SONG_TEMPLATE]:
+            concept = {"mechanic": mech, "template": tpl, "N": 1000,
+                       "params": {"shape": "tree"} if mech == "split_shape" else {}}
+
+            class Probe:
+                bounces = 157
+
+            _, full, tags = factory.make_title(concept, RULES, rng, Probe())
+            factory.check_title(full, RULES)  # raises on a broken rule
+            assert 2 <= len(tags) <= 3 and "{" not in full
+
+
+def test_check_title_rejects_rule_breakers():
+    with pytest.raises(ValueError):
+        factory.check_title("This title is far too long for the rule we follow 😳 #a #b", RULES)
+    with pytest.raises(ValueError):
+        factory.check_title("No emoji here #satisfying #shorts", RULES)
+    with pytest.raises(ValueError):
+        factory.check_title("One hashtag only 😳 #shorts", RULES)
+
+
+def test_on_screen_hook_drops_emoji_and_brackets():
+    hook = factory.on_screen_hook("Multiplying balls inside a 🎄 (Wait for the reveal!)")
+    assert hook == "Multiplying balls inside a"
+    assert factory.on_screen_hook("Can the Ball Escape All 500 Rings? 😳") == "Can the Ball Escape All 500 Rings?"
+
+
+def test_length_windows_follow_rules():
+    rng = np.random.default_rng(1)
+    seen = collections.Counter()
+    for _ in range(400):
+        variant, (lo, hi) = factory.pick_length(rng, RULES)
+        seen[variant] += 1
+        total_hi = hi + 2.6
+        assert total_hi <= RULES["length"]["hard_max_s"]
+        if variant == "main":
+            assert (lo + 2.0, total_hi) == (25, 35)
+        else:
+            assert (lo + 2.0, total_hi) == (12, 20)
+    assert 0.2 < seen["short"] / 400 < 0.4
+
+
+def test_paused_mechanic_is_never_picked_and_no_signature_repeats():
+    rng = np.random.default_rng(2)
+    history, mechs = [], collections.Counter()
+    for _ in range(60):
+        c = factory.sample_concept(rng, history, RULES, month=12)
+        assert c["signature"] not in {h["signature"] for h in history}
+        if history:
+            assert c["mechanic"] != history[-1]["mechanic"]
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+        mechs[c["mechanic"]] += 1
+    assert mechs["pendulum_wave"] == 0
+    assert mechs["split_shape"] >= mechs["grow_ball"]
+
+
+def test_shapes_contain_their_centre():
+    for name, s in SHAPES.items():
+        A = s["pts"]
+        B = np.roll(A, -1, 0)
+        assert inside(np.array([[0.0, 0.0]]), A, B)[0], name
+        assert not inside(np.array([[1.5, 1.5]]), A, B)[0], name
+
+
+@pytest.mark.parametrize("mech", ["ring_tunnel", "giant_ball", "saw_cut", "split_shape"])
+def test_tuned_run_lands_in_window_and_is_deterministic(mech):
+    rng = np.random.default_rng(7)
+    c = factory.sample_concept(rng, [], RULES, force=mech, month=12)
+    if mech == "split_shape":  # keep the test quick
+        c["params"]["target"] = 300
+    m, seed = factory.make(c, int(rng.integers(1 << 31)), rng)
+    assert m is not None
+    m.render = False
+    lo, hi = c["window"]
+    done, _ = factory.run(m, hi + 4)
+    assert lo <= done <= hi
+    again, _ = factory.make(dict(c, params=dict(c["params"])), seed, rng)
+    again.render = False
+    done2, _ = factory.run(again, hi + 4)
+    assert done2 == done
+
+
+def test_rules_file_shape_is_understood(tmp_path, monkeypatch):
+    rules = dict(RULES, mechanics_priority=[{"mechanic": "color_war", "weight": 1.0}])
+    p = tmp_path / "rules.json"
+    p.write_text(json.dumps(rules))
+    monkeypatch.setattr(factory, "RULES_PATH", str(p))
+    loaded = factory.load_rules()
+    assert factory.mech_weights(loaded, []) == {"color_war": 1.0}
