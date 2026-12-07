@@ -114,3 +114,21 @@ def test_rules_file_shape_is_understood(tmp_path, monkeypatch):
     monkeypatch.setattr(factory, "RULES_PATH", str(p))
     loaded = factory.load_rules()
     assert factory.mech_weights(loaded, []) == {"color_war": 1.0}
+
+
+def test_next_slot_skips_taken_and_past_slots(tmp_path):
+    import datetime as dt
+    import next_slot as ns
+
+    now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
+    assert ns.next_slot(str(tmp_path), now) == "2026-12-08T12:00:00Z"  # 06:00 already passed
+    day = tmp_path / "2026-12-08"
+    day.mkdir()
+    (day / "schedule.json").write_text(json.dumps([{"slot_utc": "2026-12-08T12:00:00Z"}]))
+    assert ns.next_slot(str(tmp_path), now) == "2026-12-08T16:00:00Z"
+    other = tmp_path / "2026-12-09"  # a folder rendered elsewhere, no schedule.json
+    other.mkdir()
+    for i in range(4):
+        (other / f"v{i}.mp4").write_bytes(b"")
+    late = dt.datetime(2026, 12, 8, 21, 30, tzinfo=dt.timezone.utc)
+    assert ns.next_slot(str(tmp_path), late) == "2026-12-10T06:00:00Z"
