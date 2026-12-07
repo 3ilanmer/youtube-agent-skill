@@ -1,5 +1,10 @@
 # The YouTube agent skill
 
+> **Türkçe:** Bu repo, Jake Schincariol'un [youtube-agent-skill](https://github.com/Jakeschincariol/youtube-agent-skill)
+> paketinin Türkçe ve İngilizce kanallar için genişletilmiş fork'udur. Kurulum aşağıda; Türkçe
+> kanal için [`templates/voice.tr.md`](templates/voice.tr.md) dosyasını doldurup
+> `~/.claude/youtube/voice.md` olarak kaydet. Araçların hepsi `--lang tr` ile Türkçe çalışır.
+
 Eleven Claude skills that run a YouTube channel. Free, MIT, no signup, no API key, nothing to
 connect.
 
@@ -18,7 +23,7 @@ channel, not by how big the channel is.
 Paste this into Claude:
 
 ```
-https://github.com/Jakeschincariol/youtube-agent-skill
+https://github.com/3ilanmer/youtube-agent-skill
 
 Install this skill, then confirm /yt-script works.
 ```
@@ -26,14 +31,14 @@ Install this skill, then confirm /yt-script works.
 Or do it yourself, in Claude Code:
 
 ```bash
-git clone https://github.com/Jakeschincariol/youtube-agent-skill.git
+git clone https://github.com/3ilanmer/youtube-agent-skill.git
 cp -r youtube-agent-skill/skills/yt-* ~/.claude/skills/
 ```
 
 Or as a plugin:
 
 ```
-/plugin marketplace add Jakeschincariol/youtube-agent-skill
+/plugin marketplace add 3ilanmer/youtube-agent-skill
 /plugin install youtube-agent
 ```
 
@@ -42,7 +47,8 @@ Code at all? Paste any single `SKILL.md` at the top of a chat and it runs as a m
 Python tools, which is most of the point of `/yt-script`, `/yt-retention` and `/yt-edit`, but the
 rest works.
 
-Then spend ten minutes on [`templates/voice.md`](templates/voice.md). Copy it to
+Then spend ten minutes on [`templates/voice.md`](templates/voice.md) (Turkish channel:
+[`templates/voice.tr.md`](templates/voice.tr.md)). Copy it to
 `~/.claude/youtube/voice.md` and fill it in, or send Claude three of your own videos and say "write
 my voice.md from these". Every skill reads that file. It matters more here than anywhere else,
 because you have to say the words out loud.

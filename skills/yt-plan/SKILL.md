@@ -21,6 +21,10 @@ A plan that does not fit the week is a list of regrets. Ask two questions before
    read it out loud.
 2. Never invent a number, a result or a source. If a figure would strengthen it and you do not have
    one, ask for it or write the line without it.
+3. Write in the channel's language. `voice.md` names it (`tr`, `en` or `tr+en`); if it does not,
+   use the language the user writes to you in. Pass the same value to every tool as `--lang`
+   (`auto` detects it from the text). Turkish is first-class here, not a translation: Turkish
+   hooks, Turkish filler words and Turkish title rules, with "sen"/"siz" kept as `voice.md` says.
 
 ## The shape of a week
 
