@@ -19,6 +19,12 @@ python3 retention.py retention.csv --transcript transcript.srt
 Getting the file: Studio -> a video -> Analytics -> Engagement -> the audience-retention chart ->
 the download icon -> "Audience retention".
 
+The tool reads positions as percent (0-100 or 0-1), seconds, or `m:ss`, and retention as percent or
+as a 0-1 ratio, from the header and the cells. When nothing says which, an axis that stops at 100
+is taken as percent - pass `--axis seconds` for a video under 100 seconds, and `--duration` with a
+percent axis so cliffs come out in seconds. Drops inside the first 30 seconds count toward the hook
+leak only, and a cliff has to be at least twice as steep as the video's typical drop.
+
 ## Three different problems
 
 - **HOOK LEAK** - what is lost in the first 30 seconds. Under 25% is healthy. This is always the

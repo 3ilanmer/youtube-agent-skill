@@ -1,0 +1,54 @@
+{
+ "_type": "playlist",
+ "id": "UCxxxxxxxxxxxxxxxxxxxxxx",
+ "title": "Örnek Kanal - Videos",
+ "channel": "Örnek Kanal",
+ "uploader": "Örnek Kanal",
+ "entries": [
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vid00000000x",
+   "url": "https://www.youtube.com/watch?v=vid00000000x",
+   "title": "Neden kimse videolarını izlemiyor?",
+   "duration": 612,
+   "view_count": 48000
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vid00000001x",
+   "url": "https://www.youtube.com/watch?v=vid00000001x",
+   "title": "30 gün boyunca her gün Short attım",
+   "duration": 540,
+   "view_count": 9100
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vid00000002x",
+   "url": "https://www.youtube.com/watch?v=vid00000002x",
+   "title": "Masa turu 2026",
+   "duration": 420,
+   "view_count": 7600
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vid00000003x",
+   "url": "https://www.youtube.com/watch?v=vid00000003x",
+   "title": "Soru cevap",
+   "duration": 900,
+   "view_count": 8300
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vid00000004x",
+   "url": "https://www.youtube.com/watch?v=vid00000004x",
+   "title": "Gizli liste",
+   "duration": 300,
+   "view_count": null
+  }
+ ]
+}

@@ -19,6 +19,10 @@ An audit that lists twenty problems is a way of avoiding the one that matters. T
    read it out loud.
 2. Never invent a number, a result or a source. If a figure would strengthen it and you do not have
    one, ask for it or write the line without it.
+3. Write in the channel's language. `voice.md` names it (`tr`, `en` or `tr+en`); if it does not,
+   use the language the user writes to you in. Pass the same value to every tool as `--lang`
+   (`auto` detects it from the text). Turkish is first-class here, not a translation: Turkish
+   hooks, Turkish filler words and Turkish title rules, with "sen"/"siz" kept as `voice.md` says.
 
 ## What to look at, in this order
 
@@ -41,6 +45,15 @@ An audit that lists twenty problems is a way of avoiding the one that matters. T
 - What NOT to do yet, and why.
 
 Never open an audit with praise you do not mean, and never end one with a list of twenty things.
+
+## Getting the data without copy-paste (optional)
+
+- The last ten titles, views and dates: `python3 ../yt-viral/fetch.py @channel --limit 10`. It reads
+  the public listing through `yt-dlp`, or through the YouTube Data API with `--source api` and a
+  `YOUTUBE_API_KEY`. Neither logs in.
+- With the **Metricool** connector attached, `getAnalyticsAvailableMetrics` and
+  `getAnalyticsDataByMetrics` for the YouTube network give the channel's own numbers for upload
+  rhythm and views. Read only; this skill never schedules anything.
 
 ## The gate
 

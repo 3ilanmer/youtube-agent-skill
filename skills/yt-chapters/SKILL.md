@@ -10,6 +10,7 @@ description: >-
 
 ```bash
 python3 chapters.py transcript.srt --target 8
+python3 chapters.py transcript.srt --lang tr   # Turkish topic words (auto-detected when left out)
 ```
 
 ## The rules, which are not optional

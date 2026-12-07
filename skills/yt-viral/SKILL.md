@@ -14,13 +14,24 @@ median**, which is the only version of the question that is about the video.
 
 ```bash
 python3 swipe.py collected.json --min 2.0
+python3 swipe.py collected.json --lang tr     # force Turkish patterns; default picks per title
 ```
 
 ## Collecting the input
 
 You need at least **four videos per channel** or a median means nothing, and the tool will skip the
-channel and tell you it did. Collect them however the user prefers - `yt-dlp --flat-playlist -J`
-against a channel URL is the fastest, the public page works, a manual list works.
+channel and tell you it did. `fetch.py` collects them:
+
+```bash
+python3 fetch.py @kanal1 @kanal2 @kanal3 --limit 30 -o collected.json   # via yt-dlp
+python3 fetch.py @kanal1 --source api -o collected.json                 # YouTube Data API key
+python3 fetch.py --from-ytdlp dump.json -o collected.json               # a dump you already have
+python3 swipe.py collected.json --min 2.0
+```
+
+`yt-dlp` has to be installed (`pip install yt-dlp`). The API route needs `YOUTUBE_API_KEY` - an API
+key from Google Cloud, not the user's login - and costs a few units of the free daily quota. A
+manual list in the same shape works too.
 
 ```json
 [{"channel":"...","title":"...","views":412000,"url":"...","duration":613}]

@@ -3,6 +3,7 @@
 
     python3 chapters.py transcript.srt            # or .vtt / whisper .json
     python3 chapters.py transcript.srt --target 8 --json
+    python3 chapters.py transcript.srt --lang tr     # Turkish topic words (default: auto-detect)
 
 Prints a description block you can paste straight under a video. YouTube's own rules, enforced here
 rather than assumed: the list must start at 00:00, needs at least three entries, and each chapter
@@ -16,21 +17,39 @@ summariser.
 import json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "yt-edit"))
 from deadair import load, parse_ts  # noqa: E402  (same parser, one implementation)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "yt-script"))
+from lang import LEX, resolve, lower, arg_lang  # noqa: E402
 
 STOP = set("the a an of for to in on and or is are was were be been with this that it as at by from "
            "you your i my we our they them he she but so if then than there here what which who how "
            "when where why not no yes do does did just really very like about into over out up down "
            "can could will would should have has had get got make made go going went one two".split())
 
+LANG = "en"
+
 def keywords(text):
+    if LANG == "tr":
+        # Turkish words carry suffixes, so compare the first five letters: "kanal", "kanalı" and
+        # "kanalın" are one topic word
+        stop = LEX["tr"]["stop"]
+        return {w[:5] for w in re.findall(r"[^\W\d_]{4,}", lower(text, "tr")) if w not in stop}
     return {w for w in re.findall(r"[a-z']{4,}", text.lower()) if w not in STOP}
+
+def title_word(stem_, text):
+    """Turn a Turkish five-letter stem back into the commonest full word that starts with it."""
+    if LANG != "tr": return stem_.capitalize()
+    full = re.findall(r"[^\W\d_]+", lower(text, "tr"))
+    cands = [w for w in full if w.startswith(stem_)]
+    w = max(set(cands), key=cands.count) if cands else stem_
+    return w[:1].replace("i", "İ").upper() + w[1:]
 
 def mmss(t):
     t = int(t); h, m, s = t // 3600, (t % 3600) // 60, t % 60
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 def main():
-    a = sys.argv[1:]
+    global LANG
+    lang, a = arg_lang(sys.argv[1:])
     as_json = "--json" in a; a = [x for x in a if x != "--json"]
     target = int(a[a.index("--target") + 1]) if "--target" in a else 7
     a = [x for x in a if not x.startswith("--") and not x.isdigit()]
@@ -38,6 +57,7 @@ def main():
     cues = load(a[0])
     if len(cues) < 6: print("too few cues to chapter"); sys.exit(1)
     dur = cues[-1][1]
+    LANG = resolve(lang, " ".join(c[2] for c in cues[:80]))
     cand = []
     for i in range(1, len(cues)):
         gap = cues[i][0] - cues[i - 1][1]
@@ -58,13 +78,14 @@ def main():
         end = picked[n + 1] if n + 1 < len(picked) else dur
         text = " ".join(c[2] for c in cues if c[0] >= t and c[1] <= end)
         kw = [w for w in keywords(text)]
-        kw.sort(key=lambda w: -text.lower().count(w))
-        title = " ".join(w.capitalize() for w in kw[:3]) or "Section"
+        low = lower(text, LANG)
+        kw.sort(key=lambda w: (-low.count(w), w))
+        title = " ".join(title_word(w, text) for w in kw[:3]) or ("Bölüm" if LANG == "tr" else "Section")
         chapters.append({"start": round(t, 2), "label": mmss(t), "draft_title": title,
                          "seconds": round(end - t, 2)})
     ok = len(chapters) >= 3 and chapters[0]["start"] == 0 and all(c["seconds"] >= MIN for c in chapters)
     if as_json:
-        print(json.dumps({"valid": ok, "chapters": chapters}, indent=1)); return
+        print(json.dumps({"valid": ok, "lang": LANG, "chapters": chapters}, indent=1, ensure_ascii=False)); return
     print()
     for c in chapters: print(f"  {c['label']} {c['draft_title']}")
     print(f"\n  {len(chapters)} chapters"

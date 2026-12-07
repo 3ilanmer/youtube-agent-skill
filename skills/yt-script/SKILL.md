@@ -17,7 +17,11 @@ Two tools live in this folder and both actually run. Use them. Do not eyeball th
 ```bash
 python3 hookscore.py hooks.txt              # rank your hook options
 python3 hookscore.py --hook "one line"      # score a single one
+python3 hookscore.py --lang tr hooks.txt    # Turkish word lists and formulas
 ```
+
+Every formula in `hooks.json` carries an English and a Turkish example (`example_tr`) and Turkish
+patterns (`match_tr`). Write Turkish hooks off the Turkish shapes, not translated English ones.
 
 ## Before you write
 
@@ -28,6 +32,10 @@ python3 hookscore.py --hook "one line"      # score a single one
    read it out loud.
 2. Never invent a number, a result or a source. If a figure would strengthen it and you do not have
    one, ask for it or write the line without it.
+3. Write in the channel's language. `voice.md` names it (`tr`, `en` or `tr+en`); if it does not,
+   use the language the user writes to you in. Pass the same value to every tool as `--lang`
+   (`auto` detects it from the text). Turkish is first-class here, not a translation: Turkish
+   hooks, Turkish filler words and Turkish title rules, with "sen"/"siz" kept as `voice.md` says.
 
 ## The shape
 
@@ -49,7 +57,7 @@ click the title promised, open a question the viewer cannot close, and prove the
 
 - the two best hooks with their scored panels
 - the script, beat by beat, with `[ON SCREEN: ...]` on every beat
-- the runtime estimate at 150 words per minute
+- the runtime estimate at 150 words per minute in English, 120 in Turkish
 - one line naming which formula the winning hook used and why it fits this idea
 
 ## The gate
