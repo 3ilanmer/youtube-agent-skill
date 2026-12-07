@@ -31,6 +31,20 @@ reject one without reading the whole transcript.
 - **A loop point**: what the last line sets up so the first line answers it.
 - Vertical framing note - what gets cropped out of a 16:9 frame and whether that matters.
 
+## Cutting and checking (optional, only when asked)
+
+The list of moments is the deliverable. With the **Higgsfield** connector attached and the user's
+go-ahead, two tools help with the cut itself. Neither posts anything.
+
+- `reframe` with `aspect_ratio` `"9:16"` turns a 16:9 clip of up to 60 seconds into a vertical one.
+  Upload the clip with `media_upload` first. Ask for the price with `get_cost: true` (it needs
+  `duration_seconds` and `resolution`) and tell the user before submitting.
+- `virality_predictor` (`action: "create"`) on the finished Short gives a second opinion on the
+  hook and retention risk. Present it as a model's opinion next to the `hookscore.py` panel, never
+  as a forecast of views.
+
+Never use a connector's publish or TikTok tools from this skill. The user posts.
+
 ## The gate
 
 Nothing here publishes. This skill writes and you publish. Every output ends in a block the user
