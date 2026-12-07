@@ -103,7 +103,8 @@ LEX = {
                  r"şimdi|neyse|bak|bakın|ne diyordum|nasıl desem|valla|açıkçası)",
   "you": r"\b(sen|siz|sana|size|seni|sizi|senin|sizin|kendin|kendiniz)\w*|"
          r"\b\w{2,}(ıyorsun|iyorsun|uyorsun|üyorsun|ıyorsunuz|iyorsunuz|uyorsunuz|üyorsunuz|"
-         r"acaksın|eceksin|malısın|melisin|abilirsin|ebilirsin|sın|sin|sun|sün|sınız|siniz)\b",
+         r"acaksın|eceksin|malısın|melisin|abilirsin|ebilirsin|sın|sin|sun|sün|sınız|siniz|"
+         r"ysan|ysen|san|sanız|seniz)\b",   # last row: "if you ..." (altındaysan, istersen)
   "stake": r"\b(kaybe|kayıp|kayb|boşa|israf|bırak|vazgeç|başarısız|batır|maliyet|zarar|risk|"
            r"önce|dur|asla|hiç|ölü|ölüm|öldü|kaçır|yanlış|hata)\w*",
   "curiosity": r"\b(neden|niye|nasıl|hangi|kimse|neredeyse|hariç|sebep|aslında|meğer|ama|fakat|"

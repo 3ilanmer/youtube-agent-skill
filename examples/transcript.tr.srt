@@ -1,0 +1,39 @@
+1
+00:00:00,000 --> 00:00:04,000
+İlk otuz saniyen yüzünden kimse videolarını bitirmiyor.
+
+2
+00:00:05,000 --> 00:00:05,600
+ıı yani
+
+3
+00:00:05,800 --> 00:00:08,000
+Şimdi size küçük resim testlerini anlatacağım
+
+4
+00:00:08,200 --> 00:00:11,000
+Şimdi size küçük resim testlerini anlatacağım, üç ay sürdü
+
+5
+00:00:12,000 --> 00:00:20,000
+Küçük resim testlerinde kontrast ve yüz ifadesi tıklanmayı değiştirdi
+
+6
+00:00:21,000 --> 00:00:28,000
+Küçük resimde üç kelimeden fazlası okunmuyor
+
+7
+00:00:32,000 --> 00:00:40,000
+Şimdi izlenme süresine geçelim, izleyici nerede videodan çıkıyor
+
+8
+00:00:40,500 --> 00:00:48,000
+İzlenme grafiğindeki uçurumlar videodaki konu geçişlerine denk geliyor
+
+9
+00:00:52,000 --> 00:01:00,000
+Son olarak başlık yazmak, başlıkta rakam kullanmak işe yarıyor
+
+10
+00:01:00,500 --> 00:01:08,000
+Başlık ile küçük resim aynı kelimeyi tekrar etmemeli
