@@ -160,3 +160,36 @@ def test_swipe_mixed_languages():
     assert top["97% of creators quit before video 30"]["formula"] == "The Statistic"
     assert top["Neden kimse videolarını izlemiyor?"]["formula"] == "The Question"
     assert r["skipped_thin_channels"] == []
+
+
+# fetch.py --------------------------------------------------------------------------------------
+
+def fetch(*args):
+    out = subprocess.run([sys.executable, os.path.join(SK, "yt-viral", "fetch.py"), *args],
+                         capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@pytest.mark.parametrize("dump", ["ytdlp.videos.json", "ytdlp.channel.json"])
+def test_fetch_reads_ytdlp_dumps(dump):
+    rows = fetch("--from-ytdlp", ex(dump))
+    assert len(rows) == 4                       # the video with a hidden count is dropped
+    assert rows[0]["channel"] == "Örnek Kanal"  # " - Videos" stripped
+    assert rows[0]["url"].startswith("https://www.youtube.com/watch?v=")
+
+
+def test_fetch_output_feeds_swipe(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps(fetch("--from-ytdlp", ex("ytdlp.videos.json"))), encoding="utf-8")
+    r = run("yt-viral/swipe.py", str(p), "--min", "2")
+    assert r["outliers"][0]["title"] == "Neden kimse videolarını izlemiyor?"
+
+
+def test_fetch_helpers():
+    sys.path.insert(0, os.path.join(SK, "yt-viral"))
+    import fetch as f
+    assert f.channel_url("@abc") == "https://www.youtube.com/@abc"
+    assert f.channel_url("abc") == "https://www.youtube.com/@abc"
+    assert f.iso_seconds("PT1H2M3S") == 3723
+    assert f.iso_seconds("PT45S") == 45

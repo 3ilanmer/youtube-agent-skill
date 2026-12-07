@@ -44,6 +44,24 @@ A table: day, format, working title, the one sentence it promises, and what alre
 Then the honest line at the bottom - how many hours this costs, and what to drop first if the week
 goes wrong.
 
+## Metricool (optional): best times and draft posts
+
+If the **Metricool** connector is attached:
+
+1. `getBrandSettings` gives the brand's `blogId` and timezone.
+2. `getBestTimeToPostByNetwork` with `socialNetwork: "youtube"` over the coming week answers "which
+   day and hour is best" from the channel's own data. Use it for the anchor's slot instead of
+   asking, and say the times in the brand's timezone.
+3. Only after the user approves the table, and only if they ask for it in Metricool, create one
+   post per row with `createScheduledPost` as a **draft**: in `info` set `"draft": true`,
+   `"autoPublish": false`, and in `youtubeData` set `"privacy": "private"`, the working title as
+   `title`, `"type": "video"` or `"short"`. Ask whether it is made for kids rather than guessing.
+   A YouTube post needs a video file; when a row has none yet, Metricool may refuse the draft -
+   leave that row in the table and say so instead of attaching anything else.
+
+Never call `createScheduledPost` without `"draft": true`, never `createScheduledPostForReview`,
+and never `updateScheduledPost` to take a draft live. Going live is the user's click in Metricool.
+
 ## The gate
 
 Nothing here publishes. This skill writes and you publish. Every output ends in a block the user

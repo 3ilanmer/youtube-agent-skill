@@ -46,6 +46,15 @@ An audit that lists twenty problems is a way of avoiding the one that matters. T
 
 Never open an audit with praise you do not mean, and never end one with a list of twenty things.
 
+## Getting the data without copy-paste (optional)
+
+- The last ten titles, views and dates: `python3 ../yt-viral/fetch.py @channel --limit 10`. It reads
+  the public listing through `yt-dlp`, or through the YouTube Data API with `--source api` and a
+  `YOUTUBE_API_KEY`. Neither logs in.
+- With the **Metricool** connector attached, `getAnalyticsAvailableMetrics` and
+  `getAnalyticsDataByMetrics` for the YouTube network give the channel's own numbers for upload
+  rhythm and views. Read only; this skill never schedules anything.
+
 ## The gate
 
 Nothing here publishes. This skill writes and you publish. Every output ends in a block the user
