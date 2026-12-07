@@ -3,6 +3,7 @@
 
     python3 deadair.py transcript.srt            # or .vtt, or whisper .json
     python3 deadair.py transcript.srt --floor 0.35 --json
+    python3 deadair.py transcript.srt --lang tr  # Turkish fillers: "ıı", "yani", "şey" (default: auto)
 
 Finds three things and prints the cuts as a list you can act on, newest problem first:
   DEAD    gaps between spoken cues longer than the floor
@@ -13,6 +14,9 @@ WHAT IT DOES NOT DO. It does not cut the file. It prints an EDL, the total it wo
 runtime you would land on, and you apply it in whatever editor you use. Nothing here touches media.
 """
 import json, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "yt-script"))
+from lang import resolve, filler_only_re, lower, arg_lang  # noqa: E402
 
 FILLER_ONLY = re.compile(r"^[\s,.-]*((um+|uh+|er+|ah+|so|okay|ok|right|yeah|like|anyway|basically|"
                          r"actually|you know|i mean|let me see|hold on)[\s,.-]*)+$", re.I)
@@ -38,10 +42,10 @@ def load(path):
             cur[2].append(line.strip())
     return [(a, b, " ".join(t)) for a, b, t in cues if t]
 
-def norm(t): return re.sub(r"[^a-z ]", "", t.lower()).split()
+def norm(t, lang="en"): return re.sub(r"[^\w ]|\d|_", "", lower(t, lang)).split()
 
 def main():
-    a = sys.argv[1:]
+    lang, a = arg_lang(sys.argv[1:])
     as_json = "--json" in a; a = [x for x in a if x != "--json"]
     floor = float(a[a.index("--floor") + 1]) if "--floor" in a else 0.45
     a = [x for x in a if not x.startswith("--") and not re.match(r"^[\d.]+$", x)]
@@ -49,6 +53,8 @@ def main():
     cues = load(a[0])
     if not cues: print("no cues found - is this an srt, vtt or whisper json?"); sys.exit(1)
     dur = cues[-1][1]
+    lang = resolve(lang, " ".join(c[2] for c in cues[:80]))
+    FILLER_ONLY = filler_only_re(lang)
     cuts = []
     for i, (s, e, t) in enumerate(cues):
         if FILLER_ONLY.match(t):
@@ -66,7 +72,7 @@ def main():
             j = i - 1
             while j >= 0 and (FILLER_ONLY.match(cues[j][2]) or not cues[j][2].strip()): j -= 1
             if j >= 0:
-                a1, b1 = norm(cues[j][2])[:5], norm(t)[:5]
+                a1, b1 = norm(cues[j][2], lang)[:5], norm(t, lang)[:5]
                 if len(a1) >= 3 and a1 == b1:
                     cuts.append({"kind": "REPEAT", "start": cues[j][0], "end": cues[j][1],
                                  "why": f'restart of "{" ".join(a1)}"'})
@@ -74,8 +80,8 @@ def main():
     cuts.sort(key=lambda c: c["start"])
     removed = sum(c["end"] - c["start"] for c in cuts)
     if as_json:
-        print(json.dumps({"source": a[0], "duration": dur, "cuts": cuts,
-                          "removed": round(removed, 3), "out": round(dur - removed, 3)}, indent=1)); return
+        print(json.dumps({"source": a[0], "lang": lang, "duration": dur, "cuts": cuts,
+                          "removed": round(removed, 3), "out": round(dur - removed, 3)}, indent=1, ensure_ascii=False)); return
     print(f"\n  {a[0]}   {dur:.2f}s in, {len(cues)} cues, dead-air floor {floor}s\n")
     for c in cuts:
         print(f"    {c['kind']:<7} {c['start']:8.2f} -> {c['end']:8.2f}   {c['end']-c['start']:5.2f}s   {c['why']}")

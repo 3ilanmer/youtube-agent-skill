@@ -1,5 +1,5 @@
 {
- "version": "1.0",
+ "version": "1.1",
  "note": "21 hook formulas for YouTube. A YouTube hook is the first 15 seconds and it does three jobs: confirm the click the title promised, raise a question the viewer cannot close, and prove the payoff exists. A hook that only does the third is a summary and it leaks. Every formula here carries the shape, a worked example, the failure mode, and the patterns hookscore.py classifies transcribed speech against.",
  "rules": [
   "Confirm the title in the first sentence. A hook that ignores its own title is why people leave at 0:08.",
@@ -19,6 +19,14 @@
     "\\b\\d+(\\.\\d+)?\\s?%",
     "\\b\\d+ (out of|in) \\d+\\b",
     "\\b\\d{2,}(,\\d{3})+\\b"
+   ],
+   "example_tr": "Kanal açanların %97'si 30. videodan önce bırakıyor. Kalan %3'ün farkı şu.",
+   "match_tr": [
+    "%\\s?\\d+",
+    "\\b\\d+(\\.\\d+)?\\s?%",
+    "\\b\\d+ kişiden \\d+",
+    "\\byüzde \\d+",
+    "\\b\\d+(\\.\\d{3})+\\b"
    ]
   },
   {
@@ -31,6 +39,12 @@
     "\\bthis (channel|guy|creator|account)\\b",
     "\\bwent from .* to\\b",
     "\\bin (a|one|two|three|\\d+) (week|month|year)s?\\b"
+   ],
+   "example_tr": "Bu kanal tek bir formatla yedi ayda 400 aboneden 200 bine çıktı. Haritasını çıkardım.",
+   "match_tr": [
+    "\\bbu (kanal|adam|kız|hesap|üretici)",
+    "\\b\\w+(dan|den|tan|ten) \\w+(a|e|ya|ye) (çıktı|ulaştı|geldi)",
+    "\\b(bir|iki|üç|\\d+) (hafta|ay|yıl)(da|de|ta|te)\\b"
    ]
   },
   {
@@ -43,6 +57,13 @@
     "\\byou('re| are) (probably |still )?(doing|making)\\b",
     "\\bthe (mistake|reason) (everyone|most people|nobody)\\b",
     "\\bstop (doing )?\\b"
+   ],
+   "example_tr": "İlk 30 saniyen yüzünden kimse videolarını bitirmiyor. Sorun konu değil.",
+   "match_tr": [
+    "\\b(hâlâ|hala|muhtemelen) \\w*(yapıyorsun|yapıyorsunuz)",
+    "\\bherkesin yaptığı (hata|yanlış)",
+    "\\b(hata|yanlış)(yı|ı|nı)? yapıyorsun",
+    "\\byüzünden\\b"
    ]
   },
   {
@@ -55,6 +76,12 @@
     "\\beveryone (says|thinks|tells you)\\b",
     "\\bis (actually )?wrong\\b",
     "\\bnobody (tells|talks about)\\b"
+   ],
+   "example_tr": "Herkes her gün video at diyor. Yanlış, ve nedenini göstereceğim.",
+   "match_tr": [
+    "\\bherkes \\w*(diyor|söylüyor|sanıyor|düşünüyor)",
+    "\\b(yanlış|tam tersi)\\b",
+    "\\bkimse \\w*(söylemiyor|bahsetmiyor|anlatmıyor)"
    ]
   },
   {
@@ -67,6 +94,12 @@
     "\\bI('m| am) going to show you\\b",
     "\\bhere('s| is) (the|exactly)\\b",
     "\\bon screen\\b"
+   ],
+   "example_tr": "Sana tam olarak hangi ayarı değiştirdiğimi göstereceğim. Ekranda.",
+   "match_tr": [
+    "\\bgöstereceğim\\b",
+    "\\b(işte|tam olarak) (bu|şu)\\b",
+    "\\bekranda\\b"
    ]
   },
   {
@@ -78,6 +111,12 @@
    "match": [
     "\\bthe (best|worst|fastest|easiest|only)\\b",
     "\\bnumber one\\b"
+   ],
+   "example_tr": "Bunu yapmanın tek doğru yolu bu, ve kimse kullanmıyor.",
+   "match_tr": [
+    "\\ben (iyi|kötü|hızlı|kolay)\\b",
+    "\\btek (yol|yöntem|doğru)",
+    "\\bbir numaralı\\b"
    ]
   },
   {
@@ -90,6 +129,12 @@
     "\\bin (the next )?\\d+ (seconds|minutes|hours)\\b",
     "\\bby the end of this video\\b",
     "\\bunder \\d+\\b"
+   ],
+   "example_tr": "Önümüzdeki 60 saniyede başlığını yeniden yazacağız.",
+   "match_tr": [
+    "\\b\\d+ (saniye|dakika|saat)(de|da|te|ta|içinde)?\\b",
+    "\\bvideonun sonunda\\b",
+    "\\b\\d+ (saniye|dakika)(den|dan) (az|kısa)"
    ]
   },
   {
@@ -102,6 +147,13 @@
     "\\bI (tried|spent|tested|let|gave)\\b",
     "\\bfor \\d+ (days|weeks|months)\\b",
     "\\bso you don'?t have to\\b"
+   ],
+   "example_tr": "30 gün boyunca her gün Short attım, sen atma diye.",
+   "match_tr": [
+    "\\b(denedim|harcadım|test ettim|yaptım|verdim)\\b",
+    "\\b\\d+ (gün|hafta|ay) boyunca\\b",
+    "\\bsen \\w+ diye\\b",
+    "\\bsiz \\w+ diye\\b"
    ]
   },
   {
@@ -113,6 +165,12 @@
    "match": [
     "^(why|how|what|when|should|can|do|does|is)\\b",
     "\\?\\s*$"
+   ],
+   "example_tr": "Neden yeni kanallar ilk 10 videoda hiç izlenmiyor?",
+   "match_tr": [
+    "^(neden|niye|nasıl|ne|hangi|kim)\\b",
+    "\\?\\s*$",
+    "\\b(mı|mi|mu|mü)\\?"
    ]
   },
   {
@@ -125,6 +183,12 @@
     "\\bbefore\\b.*\\bafter\\b",
     "\\bthis was\\b.*\\bthis is\\b",
     "\\bused to\\b"
+   ],
+   "example_tr": "Bu, üç ay önceki küçük resmim. Bu da bugünkü.",
+   "match_tr": [
+    "\\bönce\\b.*\\bsonra\\b",
+    "\\beskiden\\b",
+    "\\b(bu|şu),? \\w+ önce(ki)?\\b"
    ]
   },
   {
@@ -138,6 +202,12 @@
     "\\bteardown\\b",
     "\\banalys(ed|ed|is|e)\\b",
     "\\bI pulled\\b"
+   ],
+   "example_tr": "Geçen haftanın en çok izlenen videosunu saniye saniye parçaladım.",
+   "match_tr": [
+    "\\b(parçaladım|söktüm|inceledim|analiz ettim)\\b",
+    "\\banaliz\\b",
+    "\\bsaniye saniye\\b"
    ]
   },
   {
@@ -150,6 +220,12 @@
     "\\b\\w+ (plus|\\+) \\w+\\b",
     "\\bcombine\\b",
     "\\btogether\\b"
+   ],
+   "example_tr": "ChatGPT artı CapCut: bir saatlik videoyu on dakikada Short'a çeviriyor.",
+   "match_tr": [
+    "\\b\\w+ (artı|\\+|ile) \\w+\\b",
+    "\\bbirleştir",
+    "\\bbirlikte\\b"
    ]
   },
   {
@@ -163,6 +239,13 @@
     "\\bdon'?t (upload|post|publish|start)\\b",
     "\\bbefore you\\b",
     "\\bstop\\b"
+   ],
+   "example_tr": "Bunu okumadan bir sonraki videonu yükleme.",
+   "match_tr": [
+    "\\b(yükleme|paylaşma|atma|başlama)\\b",
+    "\\b\\w+(madan|meden) önce\\b",
+    "\\bdur\\b",
+    "\\bsakın\\b"
    ]
   },
   {
@@ -174,6 +257,11 @@
    "match": [
     "^\\d+ \\w+",
     "\\b(here are|these are) \\d+\\b"
+   ],
+   "example_tr": "Kanalını büyüten 5 şey, en önemlisi sonuncusu.",
+   "match_tr": [
+    "^\\d+ \\w+",
+    "\\b(işte|şu) \\d+\\b"
    ]
   },
   {
@@ -187,6 +275,13 @@
     "\\bscreenshot\\b",
     "\\bproof\\b",
     "\\breceipts?\\b"
+   ],
+   "example_tr": "Bu, geçen ayın gerçek Studio ekranı. Şimdi anlatayım.",
+   "match_tr": [
+    "\\bbu (benim|gerçek)\\b",
+    "\\bekran görüntüsü\\b",
+    "\\bkanıt\\b",
+    "\\bbelge\\b"
    ]
   },
   {
@@ -199,6 +294,12 @@
     "\\b(nobody|almost nobody|most people) (knows?|opens?|uses?)\\b",
     "\\bhidden\\b",
     "\\bburied\\b"
+   ],
+   "example_tr": "YouTube Studio'da neredeyse kimsenin açmadığı bir sekme var.",
+   "match_tr": [
+    "\\b(kimse|neredeyse kimse|çoğu kişi)(nin)? \\w*(bilmiyor|açmıyor|kullanmıyor|bilmediği|açmadığı|kullanmadığı)",
+    "\\bgizli\\b",
+    "\\bgömülü\\b"
    ]
   },
   {
@@ -212,6 +313,14 @@
     "\\bnever\\b",
     "\\bin one\\b",
     "\\bzero\\b"
+   ],
+   "example_tr": "Tek bir kamera, sıfır kurgu, bir milyon izlenme.",
+   "match_tr": [
+    "\\b\\w+(sız|siz|suz|süz)\\b",
+    "\\basla\\b",
+    "\\bhiç\\b",
+    "\\bsıfır\\b",
+    "\\btek bir\\b"
    ]
   },
   {
@@ -225,6 +334,14 @@
     "\\bversus\\b",
     "\\bwhich (one )?(is|wins)\\b",
     "\\bsame .* (three|two) ways\\b"
+   ],
+   "example_tr": "Aynı video, üç farklı başlık. Biri diğerlerinin iki katı tıklandı.",
+   "match_tr": [
+    "\\bvs\\.?\\b",
+    "\\bmı yoksa\\b",
+    "\\bmi yoksa\\b",
+    "\\bhangisi (kazan|daha)",
+    "\\baynı .* (iki|üç) farklı\\b"
    ]
   },
   {
@@ -237,6 +354,12 @@
     "\\bevery (video|post) .* starts\\b",
     "\\bit all (starts|started)\\b",
     "\\bthe (real )?reason\\b"
+   ],
+   "example_tr": "Her başarılı video tek bir cümleyle başlıyor. İşte o cümle.",
+   "match_tr": [
+    "\\bher (video|paylaşım) .* başl",
+    "\\bher şey .* başladı\\b",
+    "\\b(asıl|gerçek) (sebep|neden)\\b"
    ]
   },
   {
@@ -250,6 +373,13 @@
     "\\bis changing\\b",
     "\\bno longer\\b",
     "\\bas of\\b"
+   ],
+   "example_tr": "Bu aydan itibaren YouTube Shorts'u farklı sayıyor.",
+   "match_tr": [
+    "\\b(bu|gelecek) (hafta|ay|yıl)\\b",
+    "\\bdeğişiyor\\b",
+    "\\bartık\\b",
+    "\\bitibaren\\b"
    ]
   },
   {
@@ -262,7 +392,15 @@
     "^if you\\b",
     "\\bfor (anyone|everyone|people) who\\b",
     "\\byou specifically\\b"
+   ],
+   "example_tr": "Eğer 1000 abonenin altındaysan bu video tam olarak senin için.",
+   "match_tr": [
+    "^(eğer|şayet)\\b",
+    "\\b\\w+ (herkes|kişiler) için\\b",
+    "\\btam (olarak )?senin için\\b",
+    "\\bsenin için\\b"
    ]
   }
- ]
+ ],
+ "note_tr": "Türkçe kalıplar (match_tr) eklerle çekimlenen kelimeleri yakalamak için kök ve ek bazlıdır. Sınıflandırma başlığın kelimeleri hakkında bir yargıdır, videonun neden izlendiğine dair bir iddia değildir."
 }

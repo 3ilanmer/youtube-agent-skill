@@ -14,7 +14,10 @@ An edit decision list from a timestamped transcript. It prints the cuts. You app
 ```bash
 python3 deadair.py transcript.srt              # srt, vtt or whisper json
 python3 deadair.py transcript.srt --floor 0.35 --json
+python3 deadair.py transcript.srt --lang tr    # Turkish fillers: "ıı", "yani", "şey", "işte"
 ```
+
+The language is detected from the transcript when `--lang` is left out.
 
 No transcript yet? Ask for one, or produce one first - `whisper`, `faster-whisper`, or the caption
 track YouTube generates on an unlisted upload all work. Do not guess at timings.
