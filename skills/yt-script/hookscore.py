@@ -95,7 +95,8 @@ def report(t, parts, verdict, name, hits, lang="en"):
     print(f"    {'VERDICT':<12} {verdict:3d}  {band(verdict)}")
     print(f"    formula      {name}" + (f"  ({hits} pattern{'s' if hits != 1 else ''} matched)" if hits else "  (no formula matched - that is usually a summary, not a hook)"))
     low = min(parts, key=parts.get)
-    print(f"    weakest      {low} - {(FIX_TR if lang == "tr" else FIX)[low]}")
+    fix = (FIX_TR if lang == "tr" else FIX)[low]
+    print(f"    weakest      {low} - {fix}")
 
 FIX = {
  "SPECIFICITY": "swap one adjective for a number, a name or a date",
