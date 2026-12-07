@@ -10,13 +10,21 @@ python3 factory.py --count 2 --out ./out     # or ./run_batch.sh 2
 
 ## Mechanics
 
-| id | what happens | payoff |
-|---|---|---|
-| `ring_escape` | a ball bounces inside rotating rings; going through a gap breaks the ring | ESCAPED! |
-| `split_overflow` | every wall hit can split a ball; at the target count the container shatters | OVERFLOW! |
-| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! |
-| `color_war` | team balls repaint a grid; most cells at the buzzer wins | X WINS! |
-| `pendulum_wave` | balls with tuned speeds drift through patterns and realign | LINED UP! |
+| id | what happens | payoff | weight |
+|---|---|---|---|
+| `split_shape` | balls multiply inside an emoji outline (tree, gift, bell, star, heart...) | the shape is revealed as a mosaic | 30% |
+| `ring_tunnel` | 100 to 1000 rotating rings; the camera zooms out as each breaks, aligned gaps chain into streaks | ESCAPED! | 25% |
+| `giant_ball` | a giant ball grows on every bounce and has to slip through a rotating gap | ESCAPED! or STUCK! | 15% |
+| `saw_cut` | a spinning saw halves pieces of a giant ball until there are N pieces | N PIECES! | 15% |
+| `color_war` | team balls repaint a grid; most cells at the buzzer wins | X WINS! | 10% |
+| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! | 5% |
+| `pendulum_wave`, `ring_escape`, `split_overflow` | earlier mechanics, kept but paused | | 0% |
+
+Weights, lengths (25-35 s, 30% short 12-20 s, never over 40 s), title templates and hashtags come from
+the research file (`$SHORTS_RULES`, default `/mnt/project-files/research/production_rules.json`), with
+the same values built in as a fallback. Every title is checked: at most 8 words, exactly one emoji,
+2-3 hashtags. In December 60% of videos get a winter skin (snow, Christmas palettes and shapes) and the
+bounce-driven mechanics can play a public-domain melody one note per bounce ("Guess the song").
 
 ## How it avoids repeats
 
@@ -25,7 +33,8 @@ Each concept is a signature of mechanic, palette, instrument, scale and the main
 never makes the same mechanic twice in a row, favours the least-used mechanic and rotates hooks.
 
 Length is tuned per video: a headless pre-run adjusts the difficulty knob (ring gap, split chance,
-growth) until the action lands between 32 and 55 seconds, then the identical run is rendered.
+growth, cut chance) until the payoff lands inside the length window, then the identical run is
+rendered. `giant_ball` picks its ending (escape or stuck) up front and re-throws until it gets it.
 
 Nothing here uploads anything. Each video comes with a `.json` holding title, description and
 hashtags for you to paste.
