@@ -43,7 +43,7 @@ Or as a plugin:
 ```
 
 Project-local instead of global: copy the same folders into your repo's `.claude/skills/`. No Claude
-Code at all? Paste any single `SKILL.md` at the top of a chat and it runs as a mode. You lose the six
+Code at all? Paste any single `SKILL.md` at the top of a chat and it runs as a mode. You lose the seven
 Python tools, which is most of the point of `/yt-script`, `/yt-retention` and `/yt-edit`, but the
 rest works.
 
@@ -69,7 +69,7 @@ because you have to say the words out loud.
 | `/yt-chapters` | Chapters from a transcript, validated against YouTube's own rules so they render. |
 | `/yt-audit` | The whole channel, ending in ONE fix rather than twenty. |
 
-## The six tools
+## The seven tools
 
 Every one of these runs on a clean Python 3 with no dependencies. They are the reason the skills are
 not just prompts.
@@ -81,7 +81,27 @@ python3 skills/yt-edit/deadair.py transcript.srt               # edit decision l
 python3 skills/yt-chapters/chapters.py transcript.srt          # validated chapters
 python3 skills/yt-retention/retention.py retention.csv         # where they left, and why
 python3 skills/yt-viral/swipe.py collected.json --min 2.0      # outliers by own-channel multiple
+python3 skills/yt-viral/fetch.py @kanal --limit 30 -o collected.json  # public listing via yt-dlp or API key
 ```
+
+Every tool takes `--lang en|tr` and detects the language when it is left out. Turkish has its own
+filler and hype words, hook patterns for all 21 formulas, and stem matching for suffixes.
+
+Tests run on the small inputs in [`examples/`](examples/):
+
+```bash
+python3 -m pip install pytest && python3 -m pytest tests/
+```
+
+## Optional connectors
+
+Nothing needs them. When they are attached and the user asks, three skills go one step further:
+
+| connector | skill | what it does |
+| --- | --- | --- |
+| Canva | `/yt-package` | the thumbnail brief as an editable Canva design |
+| Higgsfield | `/yt-package`, `/yt-shorts` | a base thumbnail image, a 9:16 reframe, a virality second opinion (priced before it runs) |
+| Metricool | `/yt-plan`, `/yt-audit` | best time to post, the channel's own numbers, and the approved week saved as **drafts** |
 
 ## The fine print
 
@@ -90,6 +110,8 @@ The part most packs leave out.
 **It does not publish.** YouTube's Data API would allow it with your own OAuth, which makes this
 pack different from the LinkedIn and Instagram ones, where posting is not available at all. It is
 still not built here: every skill ends in a block you copy and a question — ship it, or change it?
+Metricool drafts are created with `draft: true`, no auto-publish and private visibility; going live
+is your click.
 Anything that claims to run your channel unattended should be read with that distinction in mind.
 
 **`hookscore.py` is a heuristic, not a predictor.** The panel was built and calibrated against 74
@@ -102,8 +124,8 @@ score is not a promise.
 The Statistic, that is a judgement about the title you can see, not a claim about why the video got
 its views.
 
-**`/yt-viral` reads, it does not scrape.** Public listings only. It never logs in as you and never
-touches your credentials.
+**`/yt-viral` reads, it does not scrape.** Public listings only, through `yt-dlp` or an API key. It
+never logs in as you and never touches your credentials.
 
 **Tags barely matter** and this pack says so instead of selling you a tag generator.
 
