@@ -153,6 +153,10 @@ def match(posts, vids, field):
             t = norm(p["text"])
             cands = [v for v in vids if v["id"] not in taken and norm(v[field]) and
                      (t.startswith(norm(v[field])[:40]) or norm(v[field]).startswith(t[:40]))]
+            exact = [v for v in cands if norm(v[field]) == t]
+            cands = exact or cands
+            if len(cands) > 1 and p["published"]:  # same title on several days: nearest slot wins
+                cands = [min(cands, key=lambda v: abs((v["slot"] - p["published"]).total_seconds()))]
             if len(cands) == 1:
                 best = cands[0]
         if best is not None:
