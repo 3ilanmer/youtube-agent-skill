@@ -157,3 +157,13 @@ def test_plugin_mechanic_shares_its_category_weight(monkeypatch):
     assert c["N"] == 64 and c["template"] == "Can it chop {N} times? 😳"
     m, _ = factory.make(c, 5, rng)
     assert m is not None
+
+
+def test_color_war_concepts_keep_the_board_moving():
+    rng = np.random.default_rng(11)
+    for _ in range(3):
+        c = factory.sample_concept(rng, [], RULES, force="color_war", month=6)
+        m, _ = factory.make(c, 3, rng)
+        m.render = False
+        factory.run(m, c["window"][1] + 4)
+        assert m.flips / m.grid.size >= 0.3, c["params"]
