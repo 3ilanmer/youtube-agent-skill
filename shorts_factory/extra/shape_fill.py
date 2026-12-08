@@ -13,7 +13,7 @@ import math
 import cairo
 import numpy as np
 
-from engine import CX, PALETTES, W, confetti, glow_circle, pal_color, text, wrap_text
+from engine import CX, W, confetti, glow_circle, pal_color, text, wrap_text
 from mechanics import TAU, Mechanic
 
 NAME = "shape_fill"
@@ -29,8 +29,6 @@ PLAIN = ["heart", "house", "moon", "diamond", "star"]
 DISPLAY = {"tree": "Christmas tree", "star": "star", "gift": "gift box", "snowman": "snowman",
            "bell": "bell", "candy_cane": "candy cane", "bauble": "ornament", "heart": "heart",
            "house": "house", "moon": "moon", "diamond": "diamond"}
-FALLBACK_PAL = {"tree": "mint", "star": "gold", "gift": "sunset", "snowman": "ice", "bell": "gold",
-                "candy_cane": "candy", "bauble": "fire"}
 PACK = 0.86                        # fraction of the shape area covered by balls when "full"
 
 
@@ -604,8 +602,13 @@ TUNE = ("split_p", 0.05, 40.0)
 TARGET = (25.0, 33.0)
 
 
-def sample(rng):
-    if rng.random() < 0.65:
+CATEGORY = "split_multiply_into_shape"
+TITLES = ["1 ball became {N} 😳", "Can {N} balls fill this shape? 🤔", "Fill it with {N} balls (Wait for it!) 🤯"]
+
+
+def sample(rng, winter=None):
+    festive = rng.random() < 0.65 if winter is None else bool(winter)
+    if festive:
         shape = str(rng.choice(FESTIVE))
         theme = "xmas"
     else:
@@ -623,8 +626,5 @@ def sample(rng):
     p = {"shape": shape, "shape_name": DISPLAY[shape], "theme": theme, "ball_r": round(r, 2),
          "target": int(n), "gravity": float(rng.uniform(900, 1500)), "kick": float(rng.uniform(750, 1050)),
          "split_p": float(rng.uniform(0.92, 1.08))}
-    if theme == "xmas":
-        opts = [k for k in ("xmas", "winter") if k in PALETTES]
-        p["palette"] = str(rng.choice(opts)) if opts else FALLBACK_PAL[shape]
     key = (shape, theme, int(round(r)), int(round(p["gravity"], -2)))
     return p, key

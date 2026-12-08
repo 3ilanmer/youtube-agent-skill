@@ -10,27 +10,47 @@ python3 factory.py --count 2 --out ./out     # or ./run_batch.sh 2
 
 ## Mechanics
 
-| id | what happens | payoff |
-|---|---|---|
-| `ring_escape` | a ball bounces inside rotating rings; going through a gap breaks the ring | ESCAPED! |
-| `split_overflow` | every wall hit can split a ball; at the target count the container shatters | OVERFLOW! |
-| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! |
-| `color_war` | team balls repaint a grid; most cells at the buzzer wins | X WINS! |
-| `pendulum_wave` | balls with tuned speeds drift through patterns and realign | LINED UP! |
-| `cut_crush` | a laser slices a shape again and again until it is N pieces (256-1000) | 999 PIECES! |
-| `shape_fill` | balls multiply inside a shape outline (tree, star, gift, snowman, heart...) and pile up until it is full | MERRY CHRISTMAS! / FULL! |
-| `giant_escape` | a ball grows on every bounce inside walls with one gap: does it escape or get stuck? | ESCAPED! / STUCK! |
-| `block_breaker` | 1-3 balls smash through 1000-3000 tiny blocks; every N blocks a ball splits | ALL 2,000 GONE! |
+| id | what happens | payoff | weight |
+|---|---|---|---|
+| `split_shape` | balls multiply inside an emoji outline (tree, gift, bell, star, heart...) | the shape is revealed as a mosaic | 30% |
+| `ring_tunnel` | 100 to 1000 rotating rings; the camera zooms out as each breaks, aligned gaps chain into streaks | ESCAPED! | 25% |
+| `giant_ball` | a giant ball grows on every bounce and has to slip through a rotating gap | ESCAPED! or STUCK! | 15% |
+| `saw_cut` | a spinning saw halves pieces of a giant ball until there are N pieces | N PIECES! | 15% |
+| `color_war` | team balls repaint a grid; most cells at the buzzer wins | X WINS! | 10% |
+| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! | 5% |
+| `pendulum_wave`, `ring_escape`, `split_overflow` | earlier mechanics, kept but paused | | 0% |
 
-The last four live in `extra/`, one file each. Drop a new file in there (see `extra/__init__.py`
-for the interface) and the factory picks it up; new mechanics aim at 25-33 s of action.
+Weights, lengths (25-35 s, 30% short 12-20 s, never over 40 s), title templates and hashtags come from
+the research file (`$SHORTS_RULES`, default `/mnt/project-files/research/production_rules.json`), with
+the same values built in as a fallback. Every title is checked: at most 8 words, exactly one emoji,
+2-3 hashtags. In December 60% of videos get a winter skin (snow, Christmas palettes and shapes) and the
+bounce-driven mechanics can play a public-domain melody one note per bounce ("Guess the song").
 
-## Christmas / winter skin
+## Adding a mechanic
 
-In December (`SHORTS_SEASON_P`, default 0.5 in December, 0 otherwise) about half of the concepts get the
-`xmas` or `winter` palette and snowfall. Where hits are spaced out (ring escape, grow ball, giant escape,
-cut/crush) most of them also play a public-domain carol one note per hit (Jingle Bells, We Wish You a
-Merry Christmas, Deck the Halls, O Christmas Tree, Silent Night), sometimes with a "Guess the song!" hook.
+Subclass `mechanics.Mechanic` (`step`, `draw`, `hud`, `finale_text`, set `done_t` at the payoff) and
+register it in `MECHANICS`. To be sampled it also needs:
+
+- `rule_category`: the research category it belongs to (for example `"crush_cut_saw"`). The category's
+  weight from `production_rules.json` is split evenly between its mechanics.
+- `sample_params(rng, window, short, winter)` (classmethod): returns `(params, key, N)`. `key` is the
+  part of the no-repeat signature, `N` the number a title can quote (or `None`).
+- `tune_knob = (param, min, max)`: the parameter that speeds the run up when raised. The tuner moves it
+  until the payoff lands inside `window`.
+- `title_templates`: titles with at most 8 words and one emoji; `{N}` is filled in.
+
+## Plug-in mechanics (`extra/`)
+
+| id | what happens | payoff | category it shares |
+|---|---|---|---|
+| `cut_crush` | a laser slices a shape again and again until it is N pieces | N PIECES! | crush_cut_saw |
+| `shape_fill` | balls multiply inside a tree/star/gift/snowman/heart outline and pile up until it is full | MERRY CHRISTMAS! / FULL! | split_multiply_into_shape |
+| `giant_escape` | a ball grows every bounce inside 1-3 walls with one gap each | ESCAPED! / STUCK! | giant_ball_escape / stuck |
+| `block_breaker` | balls smash through 500-3000 tiny blocks, splitting as they go | ALL N GONE! | ring_escape_big_count |
+
+Each module in `extra/` declares `NAME`, `CLASS`, `CATEGORY`, `TITLES`, `TUNE`, `sample(rng)` and
+optionally `adjust(p, rng, window, short, winter)`; `extra/__init__.py` turns that into the contract
+above and registers it in `MECHANICS`.
 
 ## How it avoids repeats
 
@@ -39,7 +59,15 @@ Each concept is a signature of mechanic, palette, instrument, scale and the main
 never makes the same mechanic twice in a row, favours the least-used mechanic and rotates hooks.
 
 Length is tuned per video: a headless pre-run adjusts the difficulty knob (ring gap, split chance,
-growth) until the action lands between 32 and 55 seconds, then the identical run is rendered.
+growth, cut chance) until the payoff lands inside the length window, then the identical run is
+rendered. `giant_ball` picks its ending (escape or stuck) up front and re-throws until it gets it.
 
 Nothing here uploads anything. Each video comes with a `.json` holding title, description and
 hashtags for you to paste.
+
+## Cross-posting to TikTok and Instagram Reels
+
+`python platforms.py <folder>` reads every factory `.json` in a folder and writes `<id>.platforms.json`
+(YouTube Shorts title, TikTok caption, Reels caption, at most 5 hashtags for Instagram, no `#shorts` on
+TikTok) plus `posting_plan.md`, a checklist that puts each video in the 09:00 / 15:00 / 19:00 / 00:00
+Istanbul slots, stronger mechanics first. It publishes nothing.

@@ -442,6 +442,16 @@ class CutCrush(Mechanic):
 CLASS = CutCrush
 
 
+CATEGORY = "crush_cut_saw"
+TITLES = ["Cutting it into {N} pieces 😳", "How many cuts for {N} pieces? 🤔", "1 shape, {N} pieces 🤯"]
+
+
+def adjust(p, rng, window, short, winter):
+    if short:  # 12-20 s variant: fewer pieces, same look
+        p["target"] = int(rng.choice([100, 128, 200, 256]))
+        p["speed"] = float(0.06 * math.sqrt(p["target"]) * 1.8)
+
+
 def sample(rng):
     target = int(rng.choice([256, 300, 365, 400, 500, 512, 666, 777, 999, 1000]))
     shape = str(rng.choice(SHAPES))

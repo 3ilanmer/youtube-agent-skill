@@ -1,11 +1,13 @@
-"""Generate original, non-repeating satisfying-physics Shorts.
+"""Generate original, non-repeating satisfying-physics Shorts for Orbit Bliss.
 
-    python3 factory.py --count 2 --out ./out
+    python3 factory.py --count 1 --out ./out
 
-Every video gets a fresh concept (mechanic x parameters x palette x sound),
-checked against log.jsonl so no signature is ever made twice. Each run writes
-<id>.mp4 plus <id>.json with title, description and hashtags. Nothing is
-uploaded anywhere.
+Production rules (length, mechanic weights, title templates, hashtags, season)
+come from the research file at $SHORTS_RULES, default
+/mnt/project-files/research/production_rules.json, with built-in fallbacks.
+Every video gets a fresh concept checked against the log ($SHORTS_LOG) so no
+signature is ever made twice. Each run writes <id>.mp4 plus <id>.json with a
+ready-to-paste title, description and hashtags. Nothing is uploaded anywhere.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -21,159 +24,305 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from engine import (CX, FPS, H, INSTRUMENTS, MELODIES, PALETTES, SCALES, SEASONAL_PALETTES,  # noqa: E402
-                    W, Snow, Synth, VideoWriter, render_audio, text, wrap_text)
 import cairo  # noqa: E402
+from engine import (ALL_PALETTES, CX, FPS, INSTRUMENTS, MELODIES, PALETTES, SCALES,  # noqa: E402
+                    WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, draw_snow, render_audio,
+                    text, wrap_text)
 from mechanics import MECHANICS  # noqa: E402
-from extra import EXTRA  # noqa: E402
-
-ALL_MECHANICS = list(MECHANICS) + list(EXTRA)
+import extra  # noqa: E402,F401  (registers the plug-in mechanics in extra/ into MECHANICS)
+from shapes import SHAPES  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.environ.get("SHORTS_LOG", os.path.join(HERE, "log.jsonl"))
-
-HOOKS = {
-    "ring_escape": ["Can it escape all {rings} rings?", "{rings} rings. One ball. Will it make it out?",
-                    "Guess how long it takes to escape", "Don't skip the last ring",
-                    "This ball refuses to give up", "Escape or stuck forever?"],
-    "split_overflow": ["Every bounce = +1 ball. Will it reach {target}?", "1 ball becomes {target}...",
-                       "Will it overflow at {target}?", "Wait for {target}", "When it hits {target}, it breaks"],
-    "grow_ball": ["Every bounce makes it bigger", "Can it fill the whole circle?", "Watch it grow till it's FULL",
-                  "It grows on every hit", "How many bounces to fill it? Guess now"],
-    "color_war": ["Which color wins? Pick one NOW", "{teams} colors. {length} seconds. One winner.",
-                  "Comment your color before it ends", "Bet on a color"],
-    "pendulum_wave": ["Wait for them to line up again", "{count} balls. Different speeds. Watch the end.",
-                      "They WILL line up. Wait for it", "How many patterns can you spot?"],
-}
-
-TAGS = {
-    "ring_escape": ["#satisfying", "#ballescape", "#physics", "#oddlysatisfying", "#shorts"],
-    "split_overflow": ["#satisfying", "#oddlysatisfying", "#physics", "#asmr", "#shorts"],
-    "grow_ball": ["#satisfying", "#bouncingball", "#oddlysatisfying", "#asmr", "#shorts"],
-    "color_war": ["#colorbattle", "#satisfying", "#simulation", "#whowins", "#shorts"],
-    "pendulum_wave": ["#pendulumwave", "#satisfying", "#physics", "#asmr", "#shorts"],
-}
+RULES_PATH = os.environ.get("SHORTS_RULES", "/mnt/project-files/research/production_rules.json")
 
 BRAND = "Orbit Bliss"
 HANDLE = "@orbitbliss"
 
-TARGET = (32.0, 55.0)  # seconds of action before the finale
+DEFAULT_RULES = {
+    "length": {"target_s": [25, 35], "hard_max_s": 40, "allowed_short_variant_s": [12, 20],
+               "mix": {"25-35s": 0.7, "12-20s": 0.3}},
+    "title": {"max_words_excl_hashtags": 8, "emoji": 1,
+              "hashtags": {"count": [2, 3],
+                           "pool": ["#satisfying", "#oddlysatisfying", "#physics", "#simulation", "#shorts"]},
+              "templates": []},
+    "mechanics_priority": [
+        {"mechanic": "split_multiply_into_shape", "weight": 0.30},
+        {"mechanic": "ring_escape_big_count", "weight": 0.25},
+        {"mechanic": "giant_ball_escape / stuck", "weight": 0.15},
+        {"mechanic": "crush_cut_saw", "weight": 0.15},
+        {"mechanic": "color_war", "weight": 0.10},
+        {"mechanic": "grow_ball", "weight": 0.05},
+        {"mechanic": "pendulum_wave", "weight": 0.0},
+    ],
+    "seasonal": "",
+}
 
-# Seasonal skin: in December about half of all concepts get Christmas colours, snowfall
-# and a public-domain carol played one note per hit ("guess the song" hook).
-SEASON_P = float(os.environ.get("SHORTS_SEASON_P", "0.5" if dt.date.today().month == 12 else "0"))
-SEASON_HOOKS = ["Guess the song! One note per bounce", "Guess the Christmas song before it ends",
-                "One note per hit. Name the song!"]
-SNOW = Snow()
-# carols only stay recognisable where hits are spaced out (not hundreds of balls at once)
-MELODY_OK = {"ring_escape", "grow_ball", "giant_escape", "cut_crush"}
+# research names -> our mechanics
+RULE_MECH = {
+    "split_multiply_into_shape": "split_shape",
+    "ring_escape_big_count": "ring_tunnel",
+    "giant_ball_escape / stuck": "giant_ball",
+    "crush_cut_saw": "saw_cut",
+    "color_war": "color_war",
+    "grow_ball": "grow_ball",
+    "pendulum_wave": "pendulum_wave",
+}
+
+# Title templates per mechanic. Research templates are routed here by keyword;
+# these are fallbacks and additions that follow the same rules.
+OWN_TEMPLATES = {
+    "split_shape": ["Multiplying balls inside a {EMOJI_SHAPE} (Wait for the reveal!)", "1 ball became {N} 😳"],
+    "ring_tunnel": ["Can the Ball Escape All {N} Rings? 😳", "Guess before it escapes 👇"],
+    "giant_ball": ["Can the giant ball escape? 🤯", "Will it get stuck? 🤔",
+                   "Every bounce it grows. Can it break out? 😳"],
+    "saw_cut": ["Can the saw make {N} pieces? 😳", "Cutting a ball into {N} pieces 😳"],
+    "color_war": ["Which color survives? Pick one 👇"],
+    "grow_ball": ["Can it fill the circle in {N} bounces? 🤔"],
+    "pendulum_wave": ["Will all {N} balls line up again? 🤔"],
+}
+SONG_TEMPLATE = "Guess the song 🎵 One note per bounce"
+MELODY_OK = {"ring_tunnel", "giant_ball", "grow_ball"}  # sparse, countable bounces
+EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐❤]️?")
 
 
-def seasonal(params, pal):
-    return params.get("theme") == "xmas" or pal in SEASONAL_PALETTES
+def load_rules():
+    try:
+        with open(RULES_PATH) as f:
+            r = json.load(f)
+    except (OSError, ValueError):
+        return DEFAULT_RULES
+    merged = dict(DEFAULT_RULES)
+    merged.update({k: v for k, v in r.items() if v})
+    return merged
 
 
-def tags_for(mech_name):
-    return EXTRA[mech_name].TAGS if mech_name in EXTRA else TAGS[mech_name]
+def templates_for(mech, rules):
+    keys = {"ring_tunnel": ("Rings", "Guess before it escapes"),
+            "giant_ball": ("giant", "stuck", "grows"),
+            "split_shape": ("Multiplying", "became"),
+            "color_war": ("color",)}
+    found = [t for t in rules["title"].get("templates", [])
+             if any(k.lower() in t.lower() for k in keys.get(mech, ()))]
+    found = [t for t in found if len(EMOJI_RE.findall(t)) == 1 or "{EMOJI_SHAPE}" in t]
+    own = list(getattr(MECHANICS.get(mech), "title_templates", None) or OWN_TEMPLATES.get(mech, []))
+    return list(dict.fromkeys(found + own))
 
 
-def description(hook, mech_name):
-    return (f"{hook}\n\nOriginal physics simulation by {BRAND}, rendered frame by frame with synced sound. "
-            f"New satisfying physics every day: subscribe {HANDLE}\n\n"
-            + " ".join(tags_for(mech_name) + ["#orbitbliss"]))
+def title_words(title):
+    core = EMOJI_RE.sub("", title.split(" #")[0])
+    return [w for w in core.split() if re.search(r"[A-Za-z0-9]", w)]
+
+
+def check_title(title, rules):
+    """Raise if a title breaks the research rules (word count, one emoji, 2-3 hashtags, length)."""
+    tr = rules["title"]
+    words = title_words(title)
+    emojis = EMOJI_RE.findall(title)
+    tags = re.findall(r"#\w+", title)
+    lo, hi = tr["hashtags"]["count"]
+    problems = []
+    if len(words) > tr["max_words_excl_hashtags"]:
+        problems.append(f"{len(words)} words")
+    if len(emojis) != tr["emoji"]:
+        problems.append(f"{len(emojis)} emoji")
+    if not lo <= len(tags) <= hi:
+        problems.append(f"{len(tags)} hashtags")
+    if len(title) > 100:
+        problems.append("over 100 chars")
+    if problems:
+        raise ValueError(f"title rule broken ({', '.join(problems)}): {title}")
 
 
 def load_log():
     if not os.path.exists(LOG):
         return []
     with open(LOG) as f:
-        return [json.loads(l) for l in f if l.strip()]
+        return [json.loads(line) for line in f if line.strip()]
 
 
-def sample_concept(rng, history, force=None):
+def pick_length(rng, rules):
+    """Pick main or short variant; return the window for the action before the payoff tail."""
+    L = rules["length"]
+    short = rng.random() < L["mix"].get("12-20s", 0.3)
+    lo, hi = L["allowed_short_variant_s"] if short else L["target_s"]
+    hi = min(hi, L["hard_max_s"])
+    return ("short" if short else "main"), (lo - 2.0, hi - 2.6)
+
+
+def category(mech):
+    """Research category of a mechanic: built-ins via RULE_MECH, plug-ins via `rule_category`."""
+    cls = MECHANICS[mech]
+    if getattr(cls, "rule_category", None):
+        return cls.rule_category
+    return next((k for k, v in RULE_MECH.items() if v == mech), None)
+
+
+def mech_weights(rules, history):
+    """Weight per mechanic. A research category's weight is split evenly between every mechanic
+    in it, so a plug-in that declares rule_category = "crush_cut_saw" shares saw_cut's 15%."""
+    w = {}
+    for row in rules["mechanics_priority"]:
+        members = [m for m in MECHANICS if category(m) == row["mechanic"]]
+        for m in members:
+            w[m] = float(row.get("weight", 0)) / len(members)
+    last = history[-1]["mechanic"] if history else None
+    if last in w and sum(v for k, v in w.items() if k != last) > 0:
+        w[last] = 0.0
+    return w
+
+
+def sample_concept(rng, history, rules, force=None, month=None):
     used = {h["signature"] for h in history}
-    recent_mech = [h["mechanic"] for h in history[-3:]]
-    recent_hooks = {h["hook"] for h in history[-30:]}
-    for _ in range(500):
-        names = [force] if force else ([m for m in ALL_MECHANICS if m not in recent_mech[-1:]] or ALL_MECHANICS)
-        # prefer mechanics we have made least often
-        counts = np.array([sum(h["mechanic"] == m for h in history) + 1 for m in names], float)
-        mech = names[rng.choice(len(names), p=(1 / counts) / (1 / counts).sum())]
-        pal = str(rng.choice(list(PALETTES)))
+    recent_titles = {h.get("title", "").split(" #")[0] for h in history[-12:]}
+    month = month or dt.datetime.now(dt.timezone.utc).month
+    seasonal = month == 12 and "december" in str(rules.get("seasonal", "")).lower()
+    for _ in range(800):
+        if force:
+            mech = force
+        else:
+            w = mech_weights(rules, history)
+            names = [k for k, v in w.items() if v > 0]
+            wt = np.array([w[k] for k in names])
+            mech = names[rng.choice(len(names), p=wt / wt.sum())]
+        variant, window = pick_length(rng, rules)
+        winter = seasonal and rng.random() < 0.6
+        pal = str(rng.choice(list(WINTER_PALETTES if winter else PALETTES)))
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
-                 "instrument": str(rng.choice(INSTRUMENTS))}
-        if mech in EXTRA:
-            p, key = EXTRA[mech].sample(rng)
-            pal = p.get("palette", pal)
-            if "instrument" in p:
-                music["instrument"] = p["instrument"]
-            if "scale" in p:
-                music["scale"] = p["scale"]
-        elif mech == "ring_escape":
-            p = {"rings": int(rng.choice([12, 15, 18, 20, 24, 25, 30, 36])), "alternate": bool(rng.random() < 0.6),
-                 "w0": float(rng.uniform(0.6, 1.6) * rng.choice([-1, 1])), "w_inc": float(rng.uniform(0, 0.06)),
-                 "twist": float(rng.choice([0.0, 0.15, 0.3, 0.5, 1.0])), "gap_deg": 40.0,
-                 "ball_r": float(rng.uniform(13, 20)), "gravity": float(rng.uniform(900, 1700)),
-                 "vmin": float(rng.uniform(900, 1300))}
-            key = (p["rings"], p["alternate"], round(p["twist"], 2))
-        elif mech == "split_overflow":
-            p = {"target": int(rng.choice([256, 300, 365, 400, 500, 512, 666, 777, 999])),
-                 "gravity": float(rng.uniform(600, 1300)), "split_p": 1.5,
-                 "bar": bool(rng.random() < 0.6), "bar_speed": float(rng.uniform(0.8, 2.2) * rng.choice([-1, 1]))}
-            key = (p["target"], p["bar"])
-        elif mech == "grow_ball":
-            p = {"dr": 2.0, "gravity": float(rng.uniform(900, 1800)), "vmin": float(rng.uniform(800, 1200))}
-            key = (round(p["gravity"], -2),)
+                 "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
+        if mech in MELODY_OK and rng.random() < (0.5 if winter else 0.2):
+            music["melody"] = str(rng.choice(WINTER_MELODIES if winter else list(MELODIES)))
+            music["transpose"] = int(rng.choice([0, 12]))
+        short = variant == "short"
+        N = None
+        cls = MECHANICS[mech]
+        if hasattr(cls, "sample_params"):
+            # plug-in contract: sample_params(rng, window, short, winter) -> (params, key, N)
+            p, key, N = cls.sample_params(rng, window, short, winter)
+            key = tuple(key)
+        elif mech == "split_shape":
+            shapes = [k for k, v in SHAPES.items() if v["winter"] == winter or (not winter and k == "star")]
+            p = {"shape": str(rng.choice(shapes)),
+                 "target": int(rng.choice([300, 400, 500] if short else [777, 1000, 1200, 1500])),
+                 "gravity": float(rng.uniform(500, 1000)), "split_p": 2.0}
+            N = p["target"]
+            key = (p["shape"], p["target"])
+        elif mech == "ring_tunnel":
+            rings = int(rng.choice([100, 150, 200, 256] if short else [300, 365, 500, 777, 1000]))
+            p = {"rings": rings, "q": float(rng.uniform(1.03, 1.045)), "gap_deg": 70.0,
+                 "twist": float(rng.choice([0.02, 0.035, 0.05] if rings >= 365 else [0.05, 0.08, 0.12])),
+                 "alternate": bool(rings <= 200 and rng.random() < 0.4),
+                 "w0": float(rng.uniform(0.8, 2.0) * rng.choice([-1, 1])),
+                 "ball_r": float(rng.uniform(12, 16)), "gravity": float(rng.uniform(900, 1500)),
+                 "vmin": float(rng.uniform(950, 1250))}
+            N = p["rings"]
+            key = (p["rings"], round(p["twist"], 2), p["alternate"])
+        elif mech == "giant_ball":
+            want = str(rng.choice(["escaped", "stuck"]))
+            # an escape needs to stay unlikely for a while, so it starts close to the gap size
+            p = {"gap_deg": float(rng.uniform(50, 80)),
+                 "fit0": float(rng.uniform(0.84, 0.92) if want == "escaped" else rng.uniform(0.72, 0.85)),
+                 "dr": 1.5, "gravity": float(rng.uniform(900, 1500)),
+                 "vmin": float(rng.uniform(900, 1200)), "spin": float(rng.uniform(0.5, 1.4) * rng.choice([-1, 1])),
+                 "want": want}
+            if want == "escaped":  # reach "too big" only around the end of the window (~3 bounces/s)
+                limit = 430.0 * math.sin(math.radians(p["gap_deg"] / 2))
+                p["dr"] = (1 - p["fit0"]) * limit / (3.0 * window[1])
+            key = (round(p["gap_deg"], -1), round(p["fit0"], 1), p["want"])
+        elif mech == "saw_cut":
+            p = {"target": int(rng.choice([64, 100, 128] if short else [256, 300, 500, 1000])),
+                 "saw_r": float(rng.uniform(75, 105)), "saw_spin": float(rng.uniform(4, 9) * rng.choice([-1, 1])),
+                 "gravity": float(rng.uniform(900, 1500)), "cut_p": 1.5}
+            N = p["target"]
+            key = (p["target"], round(p["saw_r"], -1))
         elif mech == "color_war":
             p = {"cells": int(rng.choice([16, 20, 24, 30])), "teams": int(rng.choice([2, 4])),
-                 "balls_per_team": int(rng.choice([1, 1, 2])), "speed": float(rng.uniform(650, 1000)),
-                 "length": int(rng.choice([35, 40, 45, 50]))}
-            key = (p["cells"], p["teams"], p["balls_per_team"])
+                 "balls_per_team": int(rng.choice([1, 1, 2])), "speed": float(rng.uniform(750, 1050)),
+                 "length": int(rng.integers(int(math.ceil(window[0])), int(window[1]) + 1))}
+            key = (p["cells"], p["teams"], p["balls_per_team"], p["length"])
+        elif mech == "grow_ball":
+            p = {"dr": 3.0, "gravity": float(rng.uniform(900, 1800)), "vmin": float(rng.uniform(800, 1200))}
+            key = (round(p["gravity"], -2),)
         else:
-            p = {"count": int(rng.choice([12, 15, 16, 18, 20, 24])), "length": int(rng.choice([40, 45, 50, 55])),
+            p = {"count": int(rng.choice([12, 15, 16, 18, 20, 24])), "length": int(window[1]),
                  "base_cycles": int(rng.integers(14, 30)), "layout": str(rng.choice(["rows", "orbits"]))}
+            N = p["count"]
             key = (p["count"], p["layout"], p["base_cycles"])
-        if "theme" not in p and rng.random() < SEASON_P:
-            p["theme"] = "xmas"
-            pal = str(rng.choice(SEASONAL_PALETTES))
-        if seasonal(p, pal) and mech in MELODY_OK and rng.random() < 0.7:
-            music["melody"] = str(rng.choice(list(MELODIES)))
-            music["scale"] = "major"
-            music["instrument"] = str(rng.choice(["bell", "glass", "kalimba"]))
-        sig = "|".join(map(str, (mech, pal, music["instrument"], music["scale"]) + key
-                           + ((music["melody"],) if "melody" in music else ())))
+        sig = "|".join(map(str, (mech, pal, music["instrument"], music["scale"], music["melody"], variant) + key))
         if sig in used:
             continue
-        pool = EXTRA[mech].HOOKS if mech in EXTRA else HOOKS[mech]
-        hooks = [h for h in pool if h.format(**p) not in recent_hooks] or pool
-        hook = str(rng.choice(hooks)).format(**p)
-        if "melody" in music and rng.random() < 0.5:
-            hook = str(rng.choice(SEASON_HOOKS))
-        return mech, pal, music, p, hook, sig
+        song = bool(music["melody"]) and rng.random() < 0.5
+        cands = [SONG_TEMPLATE] if song else templates_for(mech, rules)
+        fresh = [c for c in cands if c.split(" #")[0] not in recent_titles] or cands
+        numbered = [c for c in fresh if "{N}" in c]
+        if numbered and N is not None and rng.random() < 0.7:  # numbers in titles: 1.33x
+            fresh = numbered
+        template = str(rng.choice(fresh))
+        return {"mechanic": mech, "palette": pal, "music": music, "params": p, "signature": sig,
+                "variant": variant, "window": window, "winter": winter, "template": template, "N": N}
     raise RuntimeError("concept space exhausted")
+
+
+def make_title(concept, rules, rng, mech_obj=None):
+    fill = {"N": concept["N"] if concept["N"] is not None else "", "payoff": "reveal"}
+    if concept["mechanic"] == "split_shape":
+        fill["EMOJI_SHAPE"] = SHAPES[concept["params"]["shape"]]["emoji"]
+    if concept["mechanic"] == "grow_ball" and mech_obj is not None:
+        fill["N"] = int(math.ceil(mech_obj.bounces / 10.0) * 10)
+    title = concept["template"].format(**fill)
+    screen = dict(fill)
+    if "EMOJI_SHAPE" in fill:  # on screen the emoji becomes its word ("... inside a tree")
+        screen["EMOJI_SHAPE"] = SHAPES[concept["params"]["shape"]]["word"].lower()
+    hook = on_screen_hook(concept["template"].format(**screen))
+    pool = rules["title"]["hashtags"]["pool"]
+    lo, hi = rules["title"]["hashtags"]["count"]
+    k = int(rng.integers(lo, hi + 1))
+    middle = [str(t) for t in rng.permutation([t for t in pool if t not in ("#satisfying", "#shorts")])]
+    tags = (["#satisfying"] + middle[:max(0, k - 2)] + ["#shorts"])[:k]
+    full = f"{title} {' '.join(tags)}"
+    check_title(full, rules)
+    return title, full, tags, hook
+
+
+def on_screen_hook(title):
+    """The title without emoji, hashtags or brackets, for the text on the video."""
+    core = EMOJI_RE.sub("", title.split(" #")[0])
+    core = re.sub(r"\s*\(.*?\)", "", core)
+    return re.sub(r"\s+", " ", core).strip()
+
+
+def description(hook, concept):
+    extra = ["#christmas", "#winter"] if concept["winter"] else []
+    song = ""
+    if concept["music"]["melody"]:
+        song = "\nAnswer: " + concept["music"]["melody"].replace("_", " ").title() + " (public domain)."
+    return (f"{hook}{song}\n\nOriginal physics simulation by {BRAND}, rendered frame by frame with synced sound. "
+            f"New satisfying physics every day: subscribe {HANDLE}\n\n"
+            + " ".join(["#satisfying", "#oddlysatisfying", "#physics", "#simulation"] + extra
+                       + ["#orbitbliss", "#shorts"]))
 
 
 # --------------------------------------------------------------------- run
 
-def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0)):
+def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False):
     sub = mech.substeps
-    dt = 1.0 / (FPS * sub)
+    dt_ = 1.0 / (FPS * sub)
     frame, finished = 0, False
     while True:
         t0 = frame / FPS
         if not finished:
             for s in range(sub):
-                if mech.step(dt, t0 + s * dt):
+                if mech.step(dt_, t0 + s * dt_):
                     finished = True
                     break
         else:
             for s in range(sub):
-                mech.step(dt, t0 + s * dt)
+                mech.step(dt_, t0 + s * dt_)
                 if hasattr(mech, "after"):
-                    mech.after(dt)
+                    mech.after(dt_)
         if writer is not None:
             mech.parts.step(1 / FPS)
-            draw_frame(writer, mech, t0, hook, bg)
+            draw_frame(writer, mech, t0, hook, bg, snow)
         frame += 1
         if finished and t0 - mech.done_t >= mech.finale_len:
             return mech.done_t, t0
@@ -181,96 +330,119 @@ def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0)):
             return None, t0
 
 
-def draw_frame(writer, mech, t, hook, bg):
+def draw_frame(writer, mech, t, hook, bg, snow=False):
     cr = writer.ctx()
     grad = cairo.RadialGradient(CX, 1000, 100, CX, 1000, 1300)
     grad.add_color_stop_rgb(0, *(min(1, c * 2.2 + 0.02) for c in bg))
     grad.add_color_stop_rgb(1, *bg)
     cr.set_source(grad)
     cr.paint()
-    if getattr(mech, "snow", False):
-        SNOW.draw(cr, t)
+    if snow:
+        draw_snow(cr, t)
     mech.draw(cr, t)
     mech.parts.draw(cr)
     mech.hud(cr, t)
-    wrap_text(cr, hook.upper(), CX, 250, 60 if len(hook) < 28 else 52)
+    finale = mech.done_t is not None and t >= mech.done_t
+    if not (finale and mech.hide_hook_in_finale):
+        wrap_text(cr, hook.upper(), CX, 250, 60 if len(hook) < 28 else 52)
     text(cr, HANDLE, CX, 1625, 30, (1, 1, 1), 0.45, shadow=False)
-    if mech.done_t is not None and t >= mech.done_t:
+    if finale:
         mech.finale_draw(cr, t)
     writer.push()
 
 
-TUNE = {"ring_escape": ("gap_deg", 1, 8, 120), "split_overflow": ("split_p", 1, 0.05, 40.0),
-        "grow_ball": ("dr", 1, 0.3, 30)}
+TUNE = {"ring_tunnel": ("gap_deg", 12, 175), "split_shape": ("split_p", 0.05, 80.0),
+        "giant_ball": ("dr", 0.15, 25.0), "saw_cut": ("cut_p", 0.05, 80.0), "grow_ball": ("dr", 0.3, 30),
+        "split_overflow": ("split_p", 0.05, 40.0), "ring_escape": ("gap_deg", 8, 120)}
 
 
-def make(mech_name, pal, music, params, hook, seed):
-    cls = EXTRA[mech_name].CLASS if mech_name in EXTRA else MECHANICS[mech_name]
-    target = getattr(EXTRA.get(mech_name), "TARGET", TARGET)
-    tune = TUNE.get(mech_name)
-    if mech_name in EXTRA:
-        tune = EXTRA[mech_name].TUNE and (EXTRA[mech_name].TUNE[0], 1) + tuple(EXTRA[mech_name].TUNE[1:])
+def make(concept, seed, rng):
+    """Build the mechanic, tuning its difficulty knob until the action fits the length window.
+    Returns (mechanic, seed) or (None, seed)."""
+    mech_name, params = concept["mechanic"], concept["params"]
+    lo, hi = concept["window"]
+    music = {"root": concept["music"]["root"], "scale": SCALES[concept["music"]["scale"]]}
+    if concept["music"]["melody"]:
+        music["melody"] = MELODIES[concept["music"]["melody"]]
+        music["transpose"] = concept["music"].get("transpose", 0)
+    cls = MECHANICS[mech_name]
 
-    def build():
-        m = cls(np.random.default_rng(seed), PALETTES[pal], {"root": music["root"],
-                "scale": SCALES[music["scale"]], "melody": MELODIES.get(music.get("melody"))}, params)
-        m.snow = seasonal(params, pal)
-        return m
+    def build(s):
+        return cls(np.random.default_rng(s), ALL_PALETTES[concept["palette"]], music, params)
 
-    if tune:
-        knob, _, lo, hi = tune
-        for attempt in range(14):
-            m = build()
+    tune = getattr(cls, "tune_knob", None) or TUNE.get(mech_name)  # plug-ins: (param, min, max)
+    if not tune:
+        return build(seed), seed
+    knob, kmin, kmax = tune
+    want = params.get("want")  # giant_ball: pick the ending up front so both endings happen
+    if want == "escaped":
+        # escapes are luck, not tuning: keep the settings, throw again until one lands in the window
+        for attempt in range(160):
+            m = build(seed)
             m.render = False
-            done, _ = run(m, target[1] + 20)
-            if done is not None and target[0] <= done <= target[1]:
-                break
-            # too slow (or never finished) -> make it easier; too fast -> harder
-            mid = sum(target) / 2
-            factor = 1.35 if done is None else (done / mid) ** 0.7
-            params[knob] = float(min(hi, max(lo, params[knob] * factor)))
-        else:
-            return None
-    return build()
+            done, _ = run(m, hi + 4)
+            if done is not None and lo <= done <= hi and m.outcome == "escaped":
+                return build(seed), seed
+            seed = int(rng.integers(1 << 31))
+        return None, seed
+    for attempt in range(60):
+        m = build(seed)
+        m.render = False
+        done, _ = run(m, hi + 4)
+        if done is not None and lo <= done <= hi and (want is None or m.outcome == want):
+            return build(seed), seed
+        if done is not None and (done < lo and m.outcome == "escaped" or
+                                 lo <= done <= hi and m.outcome != want):
+            seed = int(rng.integers(1 << 31))  # same settings, new throw
+            continue
+        mid = (lo + hi) / 2
+        factor = 1.35 if done is None else (done / mid) ** 0.8
+        params[knob] = float(min(kmax, max(kmin, params[knob] * factor)))
+        if attempt in (11, 17):
+            seed = int(rng.integers(1 << 31))
+    return None, seed
 
 
-def produce(out_dir, rng, history, force=None):
-    mech_name, pal, music, params, hook, sig = sample_concept(rng, history, force)
+def produce(out_dir, rng, history, rules, force=None):
+    concept = sample_concept(rng, history, rules, force)
     seed = int(rng.integers(1 << 31))
-    mech = make(mech_name, pal, music, params, hook, seed)
+    mech, seed = make(concept, seed, rng)
     if mech is None:
-        print(f"skip {sig}: could not tune to target length", flush=True)
+        print(f"skip {concept['signature']}: could not tune to the length window", flush=True)
         return None
+    probe = None
+    if concept["mechanic"] == "grow_ball":  # the title quotes the real bounce count
+        probe, _ = make(dict(concept), seed, rng)
+        probe.render = False
+        run(probe, concept["window"][1] + 4)
+    title, full_title, tags, hook = make_title(concept, rules, rng, probe)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    vid = f"{stamp}-{mech_name}"
+    vid = f"{stamp}-{concept['mechanic']}"
     path = os.path.join(out_dir, vid + ".mp4")
     writer = VideoWriter(path)
     t_start = time.time()
-    target = getattr(EXTRA.get(mech_name), "TARGET", TARGET)
-    done, end_t = run(mech, target[1] + 25, writer, hook, PALETTES[pal]["bg"])
+    pal = ALL_PALETTES[concept["palette"]]
+    done, end_t = run(mech, concept["window"][1] + 8, writer, hook, pal["bg"], snow=concept["winter"])
     wav = path + ".wav"
-    render_audio(mech.events, end_t + 1 / FPS, Synth(music["instrument"]), wav)
+    render_audio(mech.events, end_t + 1 / FPS, Synth(concept["music"]["instrument"]), wav)
     writer.close(wav)
     os.remove(wav)
-    xmas = seasonal(params, pal)
-    emoji = (" 🎵" if "Guess" in hook and "song" in hook else " 🎄") if xmas else ""
-    tags = (["#christmas"] if xmas else []) + tags_for(mech_name)
-    title = f"{hook}{emoji} {' '.join(tags[:2])}"
     meta = {
-        "id": vid, "created_utc": stamp, "mechanic": mech_name, "signature": sig, "seed": seed,
-        "palette": pal, "music": music, "params": params, "hook": hook,
-        "title": title[:100],
-        "description": description(hook, mech_name),
-        "hashtags": tags, "duration_s": round(end_t, 2), "file": os.path.basename(path),
+        "id": vid, "created_utc": stamp, "mechanic": concept["mechanic"], "signature": concept["signature"],
+        "seed": seed, "variant": concept["variant"], "winter": concept["winter"],
+        "palette": concept["palette"], "music": concept["music"], "params": concept["params"],
+        "hook": hook, "title": full_title, "title_without_hashtags": title,
+        "description": description(hook, concept), "hashtags": tags,
+        "duration_s": round(end_t, 2), "payoff_at_s": round(done, 2) if done else None,
+        "outcome": mech.outcome, "thumbnail_frame_s": 1.0, "file": os.path.basename(path),
         "render_seconds": round(time.time() - t_start, 1),
-        "loop_note": "Ends on the payoff; first frame shows the hook so a replay reads as a loop.",
     }
     with open(os.path.join(out_dir, vid + ".json"), "w") as f:
-        json.dump(meta, f, indent=2)
+        json.dump(meta, f, indent=2, ensure_ascii=False)
     with open(LOG, "a") as f:
         f.write(json.dumps({k: meta[k] for k in ("id", "created_utc", "mechanic", "signature", "hook",
-                                                   "title", "duration_s")}) + "\n")
-    print(json.dumps(meta), flush=True)
+                                                   "title", "duration_s")}, ensure_ascii=False) + "\n")
+    print(json.dumps(meta, ensure_ascii=False), flush=True)
     return meta
 
 
@@ -279,13 +451,14 @@ def main():
     ap.add_argument("--count", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--mechanic", default=None, help="force one mechanic (testing)")
+    ap.add_argument("--mechanic", default=None, help="force one mechanic")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    rules = load_rules()
     rng = np.random.default_rng(a.seed)
     made = 0
     while made < a.count:
-        if produce(a.out, rng, load_log(), a.mechanic):
+        if produce(a.out, rng, load_log(), rules, a.mechanic):
             made += 1
 
 

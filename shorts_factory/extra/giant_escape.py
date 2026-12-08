@@ -23,7 +23,7 @@ from mechanics import Mechanic, TAU
 
 NAME = "giant_escape"
 TARGET = (25.0, 33.0)
-AIM = (26.0, 32.0)            # internal aim, a little inside TARGET
+AIM_DEFAULT = (26.0, 32.0)    # internal aim, a little inside TARGET
 TUNE = ("grow", 0.12, 9.0)    # px of diameter per bounce: raising it ends the run sooner
 
 HOOKS = [
@@ -161,6 +161,7 @@ class GiantEscape(Mechanic):
         super().__init__(rng, pal, music, params)
         p = params
         seeds = [int(s) for s in rng.integers(1 << 30, size=40)]
+        AIM = tuple(p.get("aim", AIM_DEFAULT))  # noqa: N806 (set from the factory's length window)
         mid = sum(AIM) / 2
         # slower growth keeps the gap reachable longer, which is what a late escape needs
         muls = [1.0] if p["prefer"] == "stuck" else [1.0, 0.75, 0.6, 0.5, 0.4, 0.32]
@@ -407,6 +408,16 @@ class GiantEscape(Mechanic):
 
 
 CLASS = GiantEscape
+
+
+CATEGORY = "giant_ball_escape / stuck"
+TITLES = ["Will it get stuck? 🤔", "Can the giant ball escape? 🤯", "Escape or stuck? Guess now 👇"]
+
+
+def adjust(p, rng, window, short, winter):
+    p["aim"] = [float(window[0]) + 1.0, float(window[1]) - 0.5]
+    if short:
+        p["walls"] = 1
 
 
 def sample(rng):

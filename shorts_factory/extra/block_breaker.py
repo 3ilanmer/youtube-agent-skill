@@ -34,6 +34,16 @@ SHAPES = ["circle", "hexagon", "octagon", "heart"]
 LAYOUTS = ["spiral", "rings", "rays"]
 
 
+CATEGORY = "ring_escape_big_count"  # same draw as "1991 rings": a huge exact number to clear
+TITLES = ["Can 1 ball break all {N} blocks? 😳", "{N} blocks vs bouncing balls 🤯", "Wait for the last of {N} blocks 👇"]
+
+
+def adjust(p, rng, window, short, winter):
+    if short:
+        p["blocks"] = int(rng.choice([500, 640, 800, 1000]))
+        p["split_every"] = int(rng.choice([25, 40]))
+
+
 def sample(rng):
     blocks = int(rng.choice([1000, 1200, 1500, 1991, 2000, 2025, 2500, 3000]))
     balls = int(rng.choice([1, 1, 1, 2, 3]))

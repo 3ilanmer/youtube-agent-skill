@@ -34,16 +34,27 @@ PALETTES = {
     "mint":      {"bg": (0.01, 0.04, 0.04), "h0": 0.33, "h1": 0.55, "s": 0.70, "v": 1.0},
     "fire":      {"bg": (0.04, 0.01, 0.00), "h0": -0.02, "h1": 0.14, "s": 0.90, "v": 1.0},
     "ice":       {"bg": (0.01, 0.02, 0.05), "h0": 0.52, "h1": 0.66, "s": 0.45, "v": 1.0},
-    # seasonal: red -> gold -> green, and icy blue/white
-    "xmas":      {"bg": (0.01, 0.03, 0.03), "h0": -0.02, "h1": 0.38, "s": 0.85, "v": 1.0},
-    "winter":    {"bg": (0.01, 0.02, 0.06), "h0": 0.50, "h1": 0.72, "s": 0.35, "v": 1.0},
 }
 
-SEASONAL_PALETTES = ("xmas", "winter")
+# December skins. "colors" makes pal_color pick from a fixed set instead of a hue sweep.
+WINTER_PALETTES = {
+    "xmas":       {"bg": (0.01, 0.035, 0.03), "h0": 0, "h1": 1, "s": 0.8, "v": 1.0,
+                   "colors": [(0.92, 0.16, 0.20), (0.16, 0.74, 0.36), (1.0, 0.80, 0.30), (0.96, 0.96, 0.96)]},
+    "frost":      {"bg": (0.01, 0.025, 0.06), "h0": 0, "h1": 1, "s": 0.5, "v": 1.0,
+                   "colors": [(0.70, 0.88, 1.0), (0.45, 0.70, 1.0), (0.92, 0.97, 1.0), (0.55, 0.85, 0.95)]},
+    "candy_cane": {"bg": (0.04, 0.01, 0.02), "h0": 0, "h1": 1, "s": 0.8, "v": 1.0,
+                   "colors": [(0.95, 0.15, 0.22), (0.98, 0.98, 0.98), (0.95, 0.40, 0.45)]},
+    "gold_snow":  {"bg": (0.03, 0.025, 0.02), "h0": 0, "h1": 1, "s": 0.7, "v": 1.0,
+                   "colors": [(1.0, 0.82, 0.35), (0.98, 0.95, 0.85), (0.95, 0.65, 0.25)]},
+}
+ALL_PALETTES = {**PALETTES, **WINTER_PALETTES}
 
 
 def pal_color(pal: dict, u: float):
-    """Colour at position u in [0,1] along the palette's hue sweep."""
+    """Colour at position u in [0,1] along the palette's hue sweep (or its fixed colour set)."""
+    if "colors" in pal:
+        cs = pal["colors"]
+        return cs[int(u * len(cs) * 7.0001) % len(cs)]
     h = (pal["h0"] + (pal["h1"] - pal["h0"]) * u) % 1.0
     return colorsys.hsv_to_rgb(h, pal["s"], pal["v"])
 
@@ -62,25 +73,25 @@ SCALES = {
 
 INSTRUMENTS = ["marimba", "bell", "glass", "pluck", "kalimba"]
 
-# Public-domain carols as semitone offsets from the tonic (major key), one note per hit.
-# Titles like "Guess the song! One note per bounce" use these.
+# Public-domain melodies (MIDI note numbers) for "one note per bounce".
 MELODIES = {
-    "jingle_bells": [4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4, 5, 5, 5, 5, 5, 4, 4, 4, 4, 2, 2, 4, 2, 7,
-                     4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4, 5, 5, 5, 5, 5, 4, 4, 4, 7, 7, 5, 2, 0],
-    "we_wish_you": [-5, 0, 0, 2, 0, -1, -3, -3, -3, 2, 2, 4, 2, 0, -1, -5, -5, 4, 4, 5, 4, 2, 0, -3,
-                    -5, -5, -3, 2, -1, 0],
-    "deck_the_halls": [7, 5, 4, 2, 0, 2, 4, 0, 2, 4, 5, 2, 4, 2, 0, -1, 0,
-                       7, 5, 4, 2, 0, 2, 4, 0, 2, 4, 5, 2, 4, 2, 0, -1, 0,
-                       2, 4, 5, 2, 4, 5, 7, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7,
-                       7, 5, 4, 2, 0, 2, 4, 0, 9, 9, 9, 7, 5, 4, 2, 0],
-    "o_christmas_tree": [-5, 0, 0, 0, 2, 4, 4, 4, 4, 2, 4, 5, -1, 2, 0],
-    "silent_night": [7, 9, 7, 4, 7, 9, 7, 4, 14, 14, 11, 12, 12, 7, 9, 9, 12, 11, 9, 7, 9, 7, 4,
-                     9, 9, 12, 11, 9, 7, 9, 7, 4, 14, 14, 17, 14, 11, 12, 16, 12, 7, 4, 7, 5, 2, 0],
+    "jingle_bells": [64, 64, 64, 64, 64, 64, 64, 67, 60, 62, 64, 65, 65, 65, 65, 65, 64, 64, 64, 64, 62, 62,
+                     64, 62, 67, 64, 64, 64, 64, 64, 64, 64, 67, 60, 62, 64, 65, 65, 65, 65, 65, 64, 64, 64,
+                     67, 67, 65, 62, 60],
+    "we_wish_you": [62, 67, 67, 69, 67, 66, 64, 64, 64, 69, 69, 71, 69, 67, 66, 62, 62, 71, 71, 72, 71, 69,
+                    67, 64, 62, 62, 64, 69, 66, 67],
+    "deck_the_halls": [67, 65, 64, 62, 60, 62, 64, 60, 62, 64, 65, 62, 64, 62, 60, 59, 60,
+                       67, 65, 64, 62, 60, 62, 64, 60, 62, 64, 65, 62, 64, 62, 60, 59, 60],
+    "ode_to_joy": [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62,
+                   64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, 60, 60],
+    "fur_elise": [76, 75, 76, 75, 76, 71, 74, 72, 69, 60, 64, 69, 71, 64, 68, 71, 72,
+                  64, 76, 75, 76, 75, 76, 71, 74, 72, 69, 60, 64, 69, 71, 64, 72, 71, 69],
 }
+WINTER_MELODIES = ["jingle_bells", "we_wish_you", "deck_the_halls"]
 
 
-def midi_freq(midi: float) -> float:
-    return 440.0 * 2 ** ((midi - 69) / 12)
+def midi_freq(m: float) -> float:
+    return 440.0 * 2 ** ((m - 69) / 12)
 
 
 def scale_freq(root_midi: int, scale: list[int], idx: int) -> float:
@@ -224,6 +235,19 @@ def wrap_text(cr, s, x, y, size, max_w=940, rgb=(1, 1, 1), alpha=1.0):
         text(cr, ln, x, y0 + i * lh, size, rgb, alpha)
 
 
+_SNOW = np.random.default_rng(7).random((110, 5))
+
+
+def draw_snow(cr, t):
+    """Stateless falling snow, drawn behind everything."""
+    for x0, y0, sp, sz, ph in _SNOW:
+        y = (y0 * H + (40 + 90 * sp) * t) % (H + 40) - 20
+        x = (x0 * W + 25 * math.sin(t * (0.6 + sp) + ph * 6.28)) % W
+        cr.set_source_rgba(1, 1, 1, 0.18 + 0.35 * sz)
+        cr.arc(x, y, 1.5 + 3.5 * sz, 0, 2 * math.pi)
+        cr.fill()
+
+
 class Particles:
     def __init__(self):
         self.p = np.zeros((0, 2))
@@ -265,27 +289,6 @@ def confetti(parts: Particles, rng, pal, n=260, x=CX, y=CY, speed=1400):
     pts = np.tile([x, y], (n, 1)) + rng.normal(0, 8, (n, 2))
     cols = np.array([pal_color(pal, u) for u in rng.uniform(0, 1, n)])
     parts.burst(pts, vel, cols, size=7, life=2.2)
-
-
-class Snow:
-    """Deterministic snowfall layer (a pure function of time, so it loops cleanly)."""
-
-    def __init__(self, n=140, seed=7):
-        r = np.random.default_rng(seed)
-        self.x0 = r.uniform(0, W, n)
-        self.y0 = r.uniform(0, H, n)
-        self.sp = r.uniform(40, 140, n)
-        self.size = r.uniform(1.5, 5.0, n)
-        self.sway = r.uniform(10, 40, n)
-        self.ph = r.uniform(0, 2 * np.pi, n)
-
-    def draw(self, cr, t):
-        y = (self.y0 + self.sp * t) % (H + 20) - 10
-        x = self.x0 + self.sway * np.sin(t * 0.8 + self.ph)
-        for xi, yi, si in zip(x, y, self.size):
-            cr.set_source_rgba(1, 1, 1, 0.12 + 0.08 * si)
-            cr.arc(xi, yi, si, 0, 2 * math.pi)
-            cr.fill()
 
 
 # ------------------------------------------------------------------- video io

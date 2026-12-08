@@ -1,0 +1,81 @@
+"""Find the earliest upcoming posting slot with no video, or record a video in a slot.
+
+    python3 next_slot.py ROOT                       -> prints e.g. 2026-12-09T12:00:00Z
+    python3 next_slot.py ROOT --record SLOT META    -> adds META's video to ROOT/<day>/schedule.json
+
+A day counts as covered for a slot when its schedule.json lists that slot, or, for folders
+written without a schedule.json, when it already holds as many .mp4 files as earlier slots.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import glob
+import json
+import os
+import sys
+
+RULES_PATH = os.environ.get("SHORTS_RULES", "/mnt/project-files/research/production_rules.json")
+DEFAULT_SLOTS = ["06:00", "12:00", "16:00", "21:00"]
+LEAD = dt.timedelta(minutes=20)  # a slot closer than this is too late to fill
+
+
+def slots():
+    try:
+        with open(RULES_PATH) as f:
+            return json.load(f)["posting"]["utc_slots"]
+    except (OSError, ValueError, KeyError):
+        return DEFAULT_SLOTS
+
+
+def taken(root, day):
+    folder = os.path.join(root, day)
+    sched = os.path.join(folder, "schedule.json")
+    if os.path.exists(sched):
+        try:
+            with open(sched) as f:
+                return {row["slot_utc"] for row in json.load(f)}
+        except (ValueError, KeyError, TypeError):
+            pass  # someone else's format: fall back to counting videos
+    n = len(glob.glob(os.path.join(folder, "*.mp4")))
+    return {f"{day}T{s}:00Z" for s in slots()[:n]}
+
+
+def next_slot(root, now=None):
+    now = now or dt.datetime.now(dt.timezone.utc)
+    day = now.date()
+    for _ in range(400):
+        d = day.isoformat()
+        used = taken(root, d)
+        for s in slots():
+            stamp = f"{d}T{s}:00Z"
+            at = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if at - LEAD > now and stamp not in used:
+                return stamp
+        day += dt.timedelta(days=1)
+    raise RuntimeError("no free slot in the next 400 days")
+
+
+def record(root, slot, meta_path):
+    with open(meta_path) as f:
+        meta = json.load(f)
+    day = slot.split("T")[0]
+    sched = os.path.join(root, day, "schedule.json")
+    rows = []
+    if os.path.exists(sched):
+        with open(sched) as f:
+            rows = json.load(f)
+    hh = int(slot[11:13])
+    rows.append({"slot_utc": slot, "slot_istanbul": f"{(hh + 3) % 24:02d}:00", "file": meta["file"],
+                 "title": meta["title"], "description": meta["description"],
+                 "duration_s": meta["duration_s"], "mechanic": meta["mechanic"]})
+    rows.sort(key=lambda r: r["slot_utc"])
+    with open(sched, "w") as f:
+        json.dump(rows, f, indent=2, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    root = sys.argv[1]
+    if len(sys.argv) > 2 and sys.argv[2] == "--record":
+        record(root, sys.argv[3], sys.argv[4])
+    else:
+        print(next_slot(root))
