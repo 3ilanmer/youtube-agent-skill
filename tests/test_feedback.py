@@ -68,3 +68,17 @@ def test_empty_metricool_rows(tmp_path):
     f, _ = feedback.run({"rows": []}, {"rows": []}, str(shorts), str(rules), str(tmp_path / "fb"),
                         dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc), dry_run=True)
     assert f["matched"] == {"youtube": 0, "tiktok": 0} and not f["meaningful"]
+
+
+def test_late_post_with_repeated_title_matches_nearest_day(tmp_path):
+    shorts = tmp_path / "shorts"
+    for day, slot in ((8, "2026-12-08T06:00:00Z"), (12, "2026-12-12T06:00:00Z")):
+        (shorts / f"2026-12-{day}").mkdir(parents=True)
+        (shorts / f"2026-12-{day}" / "schedule.json").write_text(json.dumps([
+            {"slot_utc": slot, "file": f"d{day}-split_shape.mp4", "mechanic": "split_shape",
+             "title": "1 ball became 1000 😳 #satisfying #shorts", "duration_s": 26}]))
+    posts = feedback.rows({"rows": [{"published": "2026-12-08T08:31:23Z",
+                                     "text": "1 ball became 1000 😳 #satisfying #shorts", "views": 1213}]},
+                          feedback.YT_FIELDS)
+    m = feedback.match(posts, feedback.catalog(str(shorts)), "title")
+    assert list(m) == ["d8-split_shape"]
