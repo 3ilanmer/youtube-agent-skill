@@ -39,6 +39,19 @@ register it in `MECHANICS`. To be sampled it also needs:
   until the payoff lands inside `window`.
 - `title_templates`: titles with at most 8 words and one emoji; `{N}` is filled in.
 
+## Plug-in mechanics (`extra/`)
+
+| id | what happens | payoff | category it shares |
+|---|---|---|---|
+| `cut_crush` | a laser slices a shape again and again until it is N pieces | N PIECES! | crush_cut_saw |
+| `shape_fill` | balls multiply inside a tree/star/gift/snowman/heart outline and pile up until it is full | MERRY CHRISTMAS! / FULL! | split_multiply_into_shape |
+| `giant_escape` | a ball grows every bounce inside 1-3 walls with one gap each | ESCAPED! / STUCK! | giant_ball_escape / stuck |
+| `block_breaker` | balls smash through 500-3000 tiny blocks, splitting as they go | ALL N GONE! | ring_escape_big_count |
+
+Each module in `extra/` declares `NAME`, `CLASS`, `CATEGORY`, `TITLES`, `TUNE`, `sample(rng)` and
+optionally `adjust(p, rng, window, short, winter)`; `extra/__init__.py` turns that into the contract
+above and registers it in `MECHANICS`.
+
 ## How it avoids repeats
 
 Each concept is a signature of mechanic, palette, instrument, scale and the main parameters.

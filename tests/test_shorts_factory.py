@@ -149,7 +149,9 @@ def test_plugin_mechanic_shares_its_category_weight(monkeypatch):
 
     monkeypatch.setitem(MECHANICS, "chop", Chop)
     w = factory.mech_weights(RULES, [])
-    assert w["chop"] == w["saw_cut"] == pytest.approx(0.075)
+    members = [m for m in MECHANICS if factory.category(m) == "crush_cut_saw"]
+    assert "chop" in members and "saw_cut" in members
+    assert w["chop"] == w["saw_cut"] == pytest.approx(0.15 / len(members))
     rng = np.random.default_rng(3)
     c = factory.sample_concept(rng, [], RULES, force="chop", month=6)
     assert c["N"] == 64 and c["template"] == "Can it chop {N} times? 😳"

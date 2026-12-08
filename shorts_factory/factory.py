@@ -29,6 +29,7 @@ from engine import (ALL_PALETTES, CX, FPS, INSTRUMENTS, MELODIES, PALETTES, SCAL
                     WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, draw_snow, render_audio,
                     text, wrap_text)
 from mechanics import MECHANICS  # noqa: E402
+import extra  # noqa: E402,F401  (registers the plug-in mechanics in extra/ into MECHANICS)
 from shapes import SHAPES  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
