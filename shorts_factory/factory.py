@@ -236,8 +236,11 @@ def sample_concept(rng, history, rules, force=None, month=None):
             N = p["target"]
             key = (p["target"], round(p["saw_r"], -1))
         elif mech == "color_war":
-            p = {"cells": int(rng.choice([16, 20, 24, 30])), "teams": int(rng.choice([2, 4])),
-                 "balls_per_team": int(rng.choice([1, 1, 2])), "speed": float(rng.uniform(750, 1050)),
+            # two teams, or one ball per team, barely move the borders (0.1-0.3 flips per cell);
+            # four teams with two fast balls each repaint 0.45-1.1 of the board, which keeps people watching
+            p = {"cells": 24 if short else int(rng.choice([24, 30])), "teams": 4,
+                 "balls_per_team": 2,
+                 "speed": float(rng.uniform(1000, 1200) if short else rng.uniform(900, 1100)),
                  "length": int(rng.integers(int(math.ceil(window[0])), int(window[1]) + 1))}
             key = (p["cells"], p["teams"], p["balls_per_team"], p["length"])
         elif mech == "grow_ball":
