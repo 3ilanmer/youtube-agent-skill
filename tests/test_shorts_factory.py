@@ -132,3 +132,26 @@ def test_next_slot_skips_taken_and_past_slots(tmp_path):
         (other / f"v{i}.mp4").write_bytes(b"")
     late = dt.datetime(2026, 12, 8, 21, 30, tzinfo=dt.timezone.utc)
     assert ns.next_slot(str(tmp_path), late) == "2026-12-10T06:00:00Z"
+
+
+def test_plugin_mechanic_shares_its_category_weight(monkeypatch):
+    from mechanics import MECHANICS, SawCut
+
+    class Chop(SawCut):
+        rule_category = "crush_cut_saw"
+        tune_knob = ("cut_p", 0.05, 80.0)
+        title_templates = ["Can it chop {N} times? 😳"]
+
+        @classmethod
+        def sample_params(cls, rng, window, short, winter):
+            p = {"target": 64, "saw_r": 90.0, "saw_spin": 6.0, "gravity": 1200.0, "cut_p": 1.5}
+            return p, (64,), 64
+
+    monkeypatch.setitem(MECHANICS, "chop", Chop)
+    w = factory.mech_weights(RULES, [])
+    assert w["chop"] == w["saw_cut"] == pytest.approx(0.075)
+    rng = np.random.default_rng(3)
+    c = factory.sample_concept(rng, [], RULES, force="chop", month=6)
+    assert c["N"] == 64 and c["template"] == "Can it chop {N} times? 😳"
+    m, _ = factory.make(c, 5, rng)
+    assert m is not None

@@ -26,6 +26,19 @@ the same values built in as a fallback. Every title is checked: at most 8 words,
 2-3 hashtags. In December 60% of videos get a winter skin (snow, Christmas palettes and shapes) and the
 bounce-driven mechanics can play a public-domain melody one note per bounce ("Guess the song").
 
+## Adding a mechanic
+
+Subclass `mechanics.Mechanic` (`step`, `draw`, `hud`, `finale_text`, set `done_t` at the payoff) and
+register it in `MECHANICS`. To be sampled it also needs:
+
+- `rule_category`: the research category it belongs to (for example `"crush_cut_saw"`). The category's
+  weight from `production_rules.json` is split evenly between its mechanics.
+- `sample_params(rng, window, short, winter)` (classmethod): returns `(params, key, N)`. `key` is the
+  part of the no-repeat signature, `N` the number a title can quote (or `None`).
+- `tune_knob = (param, min, max)`: the parameter that speeds the run up when raised. The tuner moves it
+  until the payoff lands inside `window`.
+- `title_templates`: titles with at most 8 words and one emoji; `{N}` is filled in.
+
 ## How it avoids repeats
 
 Each concept is a signature of mechanic, palette, instrument, scale and the main parameters.

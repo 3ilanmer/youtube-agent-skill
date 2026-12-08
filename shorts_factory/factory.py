@@ -104,7 +104,8 @@ def templates_for(mech, rules):
     found = [t for t in rules["title"].get("templates", [])
              if any(k.lower() in t.lower() for k in keys.get(mech, ()))]
     found = [t for t in found if len(EMOJI_RE.findall(t)) == 1 or "{EMOJI_SHAPE}" in t]
-    return list(dict.fromkeys(found + OWN_TEMPLATES.get(mech, [])))
+    own = list(getattr(MECHANICS.get(mech), "title_templates", None) or OWN_TEMPLATES.get(mech, []))
+    return list(dict.fromkeys(found + own))
 
 
 def title_words(title):
@@ -148,12 +149,22 @@ def pick_length(rng, rules):
     return ("short" if short else "main"), (lo - 2.0, hi - 2.6)
 
 
+def category(mech):
+    """Research category of a mechanic: built-ins via RULE_MECH, plug-ins via `rule_category`."""
+    cls = MECHANICS[mech]
+    if getattr(cls, "rule_category", None):
+        return cls.rule_category
+    return next((k for k, v in RULE_MECH.items() if v == mech), None)
+
+
 def mech_weights(rules, history):
+    """Weight per mechanic. A research category's weight is split evenly between every mechanic
+    in it, so a plug-in that declares rule_category = "crush_cut_saw" shares saw_cut's 15%."""
     w = {}
     for row in rules["mechanics_priority"]:
-        m = RULE_MECH.get(row["mechanic"])
-        if m in MECHANICS:
-            w[m] = float(row.get("weight", 0))
+        members = [m for m in MECHANICS if category(m) == row["mechanic"]]
+        for m in members:
+            w[m] = float(row.get("weight", 0)) / len(members)
     last = history[-1]["mechanic"] if history else None
     if last in w and sum(v for k, v in w.items() if k != last) > 0:
         w[last] = 0.0
@@ -183,7 +194,12 @@ def sample_concept(rng, history, rules, force=None, month=None):
             music["transpose"] = int(rng.choice([0, 12]))
         short = variant == "short"
         N = None
-        if mech == "split_shape":
+        cls = MECHANICS[mech]
+        if hasattr(cls, "sample_params"):
+            # plug-in contract: sample_params(rng, window, short, winter) -> (params, key, N)
+            p, key, N = cls.sample_params(rng, window, short, winter)
+            key = tuple(key)
+        elif mech == "split_shape":
             shapes = [k for k, v in SHAPES.items() if v["winter"] == winter or (not winter and k == "star")]
             p = {"shape": str(rng.choice(shapes)),
                  "target": int(rng.choice([300, 400, 500] if short else [777, 1000, 1200, 1500])),
@@ -353,9 +369,10 @@ def make(concept, seed, rng):
     def build(s):
         return cls(np.random.default_rng(s), ALL_PALETTES[concept["palette"]], music, params)
 
-    if mech_name not in TUNE:
+    tune = getattr(cls, "tune_knob", None) or TUNE.get(mech_name)  # plug-ins: (param, min, max)
+    if not tune:
         return build(seed), seed
-    knob, kmin, kmax = TUNE[mech_name]
+    knob, kmin, kmax = tune
     want = params.get("want")  # giant_ball: pick the ending up front so both endings happen
     if want == "escaped":
         # escapes are luck, not tuning: keep the settings, throw again until one lands in the window
