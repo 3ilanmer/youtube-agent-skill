@@ -134,6 +134,41 @@ def test_next_slot_skips_taken_and_past_slots(tmp_path):
     assert ns.next_slot(str(tmp_path), late) == "2026-12-10T06:00:00Z"
 
 
+def test_next_slot_never_fills_past_until(tmp_path):
+    import datetime as dt
+    import next_slot as ns
+
+    now = dt.datetime(2026, 12, 8, 20, 7, tzinfo=dt.timezone.utc)
+    assert ns.next_slot(str(tmp_path), now, until="2026-12-09") == "2026-12-08T21:00:00Z"
+    for day, n in (("2026-12-08", 4), ("2026-12-09", 3)):
+        (tmp_path / day).mkdir()
+        rows = [{"slot_utc": f"{day}T{s}:00Z"} for s in ns.slots()[:n]]
+        (tmp_path / day / "schedule.json").write_text(json.dumps(rows))
+    assert ns.next_slot(str(tmp_path), now, until="2026-12-09") == "2026-12-09T21:00:00Z"
+    rows.append({"slot_utc": "2026-12-09T21:00:00Z"})
+    (tmp_path / "2026-12-09" / "schedule.json").write_text(json.dumps(rows))
+    assert ns.next_slot(str(tmp_path), now, until="2026-12-09") is None  # tomorrow is full
+    assert ns.next_slot(str(tmp_path), now) == "2026-12-10T06:00:00Z"   # no limit: keeps going
+
+
+def test_run_batch_renders_nothing_when_slots_through_until_are_full(tmp_path):
+    import datetime as dt
+    import subprocess
+
+    today = dt.datetime.now(dt.timezone.utc).date()
+    for d in (today, today + dt.timedelta(days=1)):
+        (tmp_path / d.isoformat()).mkdir()
+        rows = [{"slot_utc": f"{d.isoformat()}T{s}:00Z"} for s in ("06:00", "12:00", "16:00", "21:00")]
+        (tmp_path / d.isoformat() / "schedule.json").write_text(json.dumps(rows))
+    until = (today + dt.timedelta(days=1)).isoformat()
+    env = dict(os.environ, SHORTS_ROOT=str(tmp_path), SHORTS_RULES=str(tmp_path / "none.json"))
+    out = subprocess.run(["bash", os.path.join(ROOT, "shorts_factory", "run_batch.sh"), "3", until],
+                         env=env, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    assert f"every slot through {until} is filled" in out.stdout
+    assert not list(tmp_path.glob("*/*.mp4"))
+
+
 def test_plugin_mechanic_shares_its_category_weight(monkeypatch):
     from mechanics import MECHANICS, SawCut
 

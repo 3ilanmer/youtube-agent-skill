@@ -8,6 +8,12 @@ pip install -r requirements.txt
 python3 factory.py --count 2 --out ./out     # or ./run_batch.sh 2
 ```
 
+`./run_batch.sh COUNT [UNTIL]` fills the earliest empty posting slots in `/mnt/project-files/shorts/`.
+With `UNTIL` (a UTC date) it never fills a slot after that date and prints
+`every slot through UNTIL is filled` when there is nothing to do. Production runs once a day
+(20:07 UTC, after the daily feedback run) with `./run_batch.sh 8 "$(date -u -d tomorrow +%F)"`,
+so stock never reaches past tomorrow and each day's videos follow the latest rules.
+
 ## Mechanics
 
 | id | what happens | payoff | weight |

@@ -1,6 +1,8 @@
 """Find the earliest upcoming posting slot with no video, or record a video in a slot.
 
     python3 next_slot.py ROOT                       -> prints e.g. 2026-12-09T12:00:00Z
+    python3 next_slot.py ROOT --until 2026-12-09    -> the same, or an empty line when every
+                                                       slot up to and including that UTC date is taken
     python3 next_slot.py ROOT --record SLOT META    -> adds META's video to ROOT/<day>/schedule.json
 
 A day counts as covered for a slot when its schedule.json lists that slot, or, for folders
@@ -8,6 +10,7 @@ written without a schedule.json, when it already holds as many .mp4 files as ear
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import glob
 import json
@@ -40,10 +43,15 @@ def taken(root, day):
     return {f"{day}T{s}:00Z" for s in slots()[:n]}
 
 
-def next_slot(root, now=None):
+def next_slot(root, now=None, until=None):
+    """Earliest upcoming slot with no video. With until (a UTC date, YYYY-MM-DD, inclusive),
+    None once every slot up to that date is taken, so stock never runs past it."""
     now = now or dt.datetime.now(dt.timezone.utc)
     day = now.date()
+    last = dt.date.fromisoformat(until) if until else None
     for _ in range(400):
+        if last and day > last:
+            return None
         d = day.isoformat()
         used = taken(root, d)
         for s in slots():
@@ -74,8 +82,12 @@ def record(root, slot, meta_path):
 
 
 if __name__ == "__main__":
-    root = sys.argv[1]
-    if len(sys.argv) > 2 and sys.argv[2] == "--record":
-        record(root, sys.argv[3], sys.argv[4])
+    ap = argparse.ArgumentParser(description="Pick or record a posting slot.")
+    ap.add_argument("root")
+    ap.add_argument("--until", metavar="YYYY-MM-DD", help="last UTC date that may be filled")
+    ap.add_argument("--record", nargs=2, metavar=("SLOT", "META"))
+    a = ap.parse_args()
+    if a.record:
+        record(a.root, *a.record)
     else:
-        print(next_slot(root))
+        print(next_slot(a.root, until=a.until) or "")
