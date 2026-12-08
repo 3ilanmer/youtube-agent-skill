@@ -29,9 +29,12 @@ def test_every_template_makes_a_valid_title():
             class Probe:
                 bounces = 157
 
-            _, full, tags = factory.make_title(concept, RULES, rng, Probe())
+            _, full, tags, hook = factory.make_title(concept, RULES, rng, Probe())
             factory.check_title(full, RULES)  # raises on a broken rule
             assert 2 <= len(tags) <= 3 and "{" not in full
+            assert hook and not factory.EMOJI_RE.search(hook)
+            if "{EMOJI_SHAPE}" in tpl:
+                assert hook == "Multiplying balls inside a tree"
 
 
 def test_check_title_rejects_rule_breakers():
@@ -111,3 +114,44 @@ def test_rules_file_shape_is_understood(tmp_path, monkeypatch):
     monkeypatch.setattr(factory, "RULES_PATH", str(p))
     loaded = factory.load_rules()
     assert factory.mech_weights(loaded, []) == {"color_war": 1.0}
+
+
+def test_next_slot_skips_taken_and_past_slots(tmp_path):
+    import datetime as dt
+    import next_slot as ns
+
+    now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
+    assert ns.next_slot(str(tmp_path), now) == "2026-12-08T12:00:00Z"  # 06:00 already passed
+    day = tmp_path / "2026-12-08"
+    day.mkdir()
+    (day / "schedule.json").write_text(json.dumps([{"slot_utc": "2026-12-08T12:00:00Z"}]))
+    assert ns.next_slot(str(tmp_path), now) == "2026-12-08T16:00:00Z"
+    other = tmp_path / "2026-12-09"  # a folder rendered elsewhere, no schedule.json
+    other.mkdir()
+    for i in range(4):
+        (other / f"v{i}.mp4").write_bytes(b"")
+    late = dt.datetime(2026, 12, 8, 21, 30, tzinfo=dt.timezone.utc)
+    assert ns.next_slot(str(tmp_path), late) == "2026-12-10T06:00:00Z"
+
+
+def test_plugin_mechanic_shares_its_category_weight(monkeypatch):
+    from mechanics import MECHANICS, SawCut
+
+    class Chop(SawCut):
+        rule_category = "crush_cut_saw"
+        tune_knob = ("cut_p", 0.05, 80.0)
+        title_templates = ["Can it chop {N} times? 😳"]
+
+        @classmethod
+        def sample_params(cls, rng, window, short, winter):
+            p = {"target": 64, "saw_r": 90.0, "saw_spin": 6.0, "gravity": 1200.0, "cut_p": 1.5}
+            return p, (64,), 64
+
+    monkeypatch.setitem(MECHANICS, "chop", Chop)
+    w = factory.mech_weights(RULES, [])
+    assert w["chop"] == w["saw_cut"] == pytest.approx(0.075)
+    rng = np.random.default_rng(3)
+    c = factory.sample_concept(rng, [], RULES, force="chop", month=6)
+    assert c["N"] == 64 and c["template"] == "Can it chop {N} times? 😳"
+    m, _ = factory.make(c, 5, rng)
+    assert m is not None
