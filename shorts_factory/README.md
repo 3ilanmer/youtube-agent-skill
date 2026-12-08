@@ -71,3 +71,15 @@ hashtags for you to paste.
 (YouTube Shorts title, TikTok caption, Reels caption, at most 5 hashtags for Instagram, no `#shorts` on
 TikTok) plus `posting_plan.md`, a checklist that puts each video in the 09:00 / 15:00 / 19:00 / 00:00
 Istanbul slots, stronger mechanics first. It publishes nothing.
+
+## Feedback loop (daily)
+
+`feedback.py` learns from our own posts. A daily scheduled task (22:47 Istanbul) pulls the Orbit Bliss
+YouTube (`YTVV*`) and TikTok (`TKPO*`) rows from Metricool analytics, and the script matches each post
+to its video through the `schedule.json` slots, scores videos older than 48 h against the platform
+median, and nudges `mechanics_priority` weights and the 12-20 s length share by the measured lift
+(at least 3 videos per group, at most ±30% a day, paused mechanics stay paused, active ones keep a 5%
+floor). Slot and title-template lifts are reported for now. The first clear winner (3x median and
+1,000+ views) is flagged once as a paid-promotion candidate; nothing is spent. Output goes to
+`/mnt/project-files/shorts/feedback/<date>/` (report.md, findings.json) with a backup of each rules
+version.

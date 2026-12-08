@@ -1,0 +1,70 @@
+"""Feedback loop: matching posts to videos, weight nudges, guard rails, one-time winner flag."""
+import datetime as dt, json, os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shorts_factory"))
+import feedback  # noqa: E402
+
+RULES = {"length": {"mix": {"25-35s": 0.7, "12-20s": 0.3}},
+         "mechanics_priority": [
+             {"mechanic": "split_multiply_into_shape", "weight": 0.30},
+             {"mechanic": "ring_escape_big_count", "weight": 0.25},
+             {"mechanic": "giant_ball_escape / stuck", "weight": 0.15},
+             {"mechanic": "crush_cut_saw", "weight": 0.15},
+             {"mechanic": "color_war", "weight": 0.10},
+             {"mechanic": "grow_ball", "weight": 0.05},
+             {"mechanic": "pendulum_wave", "weight": 0.0}]}
+MECHS = ["split_shape", "ring_tunnel", "saw_cut", "giant_ball"]
+VIEWS = {"split_shape": 5000, "ring_tunnel": 400, "saw_cut": 500, "giant_ball": 450}
+
+
+def setup(tmp):
+    shorts = tmp / "shorts"
+    start = dt.datetime(2026, 12, 8, 6, tzinfo=dt.timezone.utc)
+    yt, tt = [], []
+    for day in range(4):
+        items = []
+        for i, m in enumerate(MECHS):
+            slot = start + dt.timedelta(days=day, hours=[0, 6, 10, 15][i])
+            title = f"Video {day} {m} 😳 #satisfying #shorts"
+            items.append({"slot_utc": slot.strftime("%Y-%m-%dT%H:%M:%SZ"), "file": f"d{day}-{m}.mp4",
+                          "title": title, "tiktok_caption": f"Video {day} {m}\nGuess 👇", "duration_s": 30, "mechanic": m})
+            pub = slot + dt.timedelta(minutes=2)
+            yt.append({"YTVV02": pub.isoformat(), "YTVV17": title.split(" #")[0], "YTVV06": VIEWS[m], "YTVV05": f"https://y/{day}{m}"})
+            tt.append([pub.strftime("%Y-%m-%d %H:%M:%S"), f"https://t/{day}{m}", f"Video {day} {m}", 30, VIEWS[m] * 2])
+        (shorts / f"2026-12-{8 + day:02d}").mkdir(parents=True)
+        (shorts / f"2026-12-{8 + day:02d}" / "schedule.json").write_text(json.dumps(items))
+    rules = tmp / "rules.json"
+    rules.write_text(json.dumps(RULES))
+    return shorts, rules, {"rows": yt}, {"rows": tt}
+
+
+def test_winner_mechanic_gains_weight_and_is_flagged_once(tmp_path):
+    shorts, rules, yt, tt = setup(tmp_path)
+    now = dt.datetime(2026, 12, 14, 20, tzinfo=dt.timezone.utc)
+    f, report = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb"), now)
+    assert f["matched"] == {"youtube": 16, "tiktok": 16}
+    assert f["mature_videos"] == 16
+    new = {r["mechanic"]: r["weight"] for r in json.loads(rules.read_text())["mechanics_priority"]}
+    assert new["split_multiply_into_shape"] > 0.30
+    assert new["split_multiply_into_shape"] <= round(0.30 * 1.3 * 1.2, 3)  # capped step
+    assert new["pendulum_wave"] == 0.0  # paused stays paused
+    assert new["grow_ball"] >= feedback.FLOOR - 1e-9  # untested keeps a floor
+    assert abs(sum(new.values()) - 1.0) < 0.01
+    assert f["promotion_candidate"]["mechanic"] == "split_shape"
+    assert f["meaningful"]
+    f2, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb"), now)
+    assert f2["promotion_candidate"] is None
+
+
+def test_young_videos_change_nothing(tmp_path):
+    shorts, rules, yt, tt = setup(tmp_path)
+    now = dt.datetime(2026, 12, 8, 20, tzinfo=dt.timezone.utc)
+    f, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb"), now, dry_run=True)
+    assert f["mature_videos"] == 0 and f["changes"] == [] and not f["meaningful"]
+
+
+def test_empty_metricool_rows(tmp_path):
+    shorts, rules, _, _ = setup(tmp_path)
+    f, _ = feedback.run({"rows": []}, {"rows": []}, str(shorts), str(rules), str(tmp_path / "fb"),
+                        dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc), dry_run=True)
+    assert f["matched"] == {"youtube": 0, "tiktok": 0} and not f["meaningful"]
