@@ -61,7 +61,7 @@ Istanbul slots, stronger mechanics first. It publishes nothing.
 
 ## Feedback loop (daily)
 
-`feedback.py` learns from our own posts. A daily scheduled task (23:40 Istanbul) pulls the Orbit Bliss
+`feedback.py` learns from our own posts. A daily scheduled task (22:47 Istanbul) pulls the Orbit Bliss
 YouTube (`YTVV*`) and TikTok (`TKPO*`) rows from Metricool analytics, and the script matches each post
 to its video through the `schedule.json` slots, scores videos older than 48 h against the platform
 median, and nudges `mechanics_priority` weights and the 12-20 s length share by the measured lift
