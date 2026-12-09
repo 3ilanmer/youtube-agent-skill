@@ -161,14 +161,23 @@ def category(mech):
     return next((k for k, v in RULE_MECH.items() if v == mech), None)
 
 
-def mech_weights(rules, history):
+def mech_weights(rules, history, today=None):
     """Weight per mechanic. A research category's weight is split evenly between every mechanic
-    in it, so a plug-in that declares rule_category = "crush_cut_saw" shares saw_cut's 15%."""
+    in it, so a plug-in that declares rule_category = "crush_cut_saw" shares saw_cut's 15%.
+    rules["mechanic_boost"] = {"mechanics": [...], "factor": 2.0, "until": "YYYY-MM-DD"} multiplies
+    those mechanics' weights up to and including that UTC date, e.g. to show new mechanics sooner
+    while the feedback run has no data on them yet."""
     w = {}
     for row in rules["mechanics_priority"]:
         members = [m for m in MECHANICS if category(m) == row["mechanic"]]
         for m in members:
             w[m] = float(row.get("weight", 0)) / len(members)
+    boost = rules.get("mechanic_boost") or {}
+    today = today or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    if boost and today <= str(boost.get("until", "9999-12-31")):
+        for m in boost.get("mechanics", []):
+            if m in w:
+                w[m] *= float(boost.get("factor", 1.0))
     last = history[-1]["mechanic"] if history else None
     if last in w and sum(v for k, v in w.items() if k != last) > 0:
         w[last] = 0.0

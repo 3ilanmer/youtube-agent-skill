@@ -116,9 +116,11 @@ def test_rules_file_shape_is_understood(tmp_path, monkeypatch):
     assert factory.mech_weights(loaded, []) == {"color_war": 1.0}
 
 
-def test_next_slot_skips_taken_and_past_slots(tmp_path):
+def test_next_slot_skips_taken_and_past_slots(tmp_path, monkeypatch):
     import datetime as dt
     import next_slot as ns
+
+    monkeypatch.setattr(ns, "RULES_PATH", str(tmp_path / "none.json"))  # the 4 default slots
 
     now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
     assert ns.next_slot(str(tmp_path), now) == "2026-12-08T12:00:00Z"  # 06:00 already passed
@@ -134,9 +136,11 @@ def test_next_slot_skips_taken_and_past_slots(tmp_path):
     assert ns.next_slot(str(tmp_path), late) == "2026-12-10T06:00:00Z"
 
 
-def test_next_slot_never_fills_past_until(tmp_path):
+def test_next_slot_never_fills_past_until(tmp_path, monkeypatch):
     import datetime as dt
     import next_slot as ns
+
+    monkeypatch.setattr(ns, "RULES_PATH", str(tmp_path / "none.json"))  # the 4 default slots
 
     now = dt.datetime(2026, 12, 8, 20, 7, tzinfo=dt.timezone.utc)
     assert ns.next_slot(str(tmp_path), now, until="2026-12-09") == "2026-12-08T21:00:00Z"
@@ -149,6 +153,41 @@ def test_next_slot_never_fills_past_until(tmp_path):
     (tmp_path / "2026-12-09" / "schedule.json").write_text(json.dumps(rows))
     assert ns.next_slot(str(tmp_path), now, until="2026-12-09") is None  # tomorrow is full
     assert ns.next_slot(str(tmp_path), now) == "2026-12-10T06:00:00Z"   # no limit: keeps going
+
+
+def test_six_slot_plan_fills_half_hour_slots(tmp_path, monkeypatch):
+    import datetime as dt
+    import next_slot as ns
+
+    rules = tmp_path / "rules.json"
+    six = ["06:00", "10:00", "12:00", "16:00", "18:30", "21:00"]
+    rules.write_text(json.dumps({"posting": {"utc_slots": six}}))
+    monkeypatch.setattr(ns, "RULES_PATH", str(rules))
+    day = tmp_path / "shorts" / "2026-12-14"
+    day.mkdir(parents=True)
+    (day / "schedule.json").write_text("[]")  # its stock was pulled forward to earlier days
+    now = dt.datetime(2026, 12, 14, 16, 30, tzinfo=dt.timezone.utc)
+    slot = ns.next_slot(str(day.parent), now, until="2026-12-14")
+    assert slot == "2026-12-14T18:30:00Z"
+    meta = tmp_path / "v.json"
+    meta.write_text(json.dumps({"file": "v.mp4", "title": "t", "description": "d",
+                                "duration_s": 30, "mechanic": "core_race"}))
+    ns.record(str(day.parent), slot, str(meta))
+    rows = json.loads((day / "schedule.json").read_text())
+    assert [(r["slot_utc"], r["slot_istanbul"], r["file"]) for r in rows] == [(slot, "21:30", "v.mp4")]
+    assert ns.next_slot(str(day.parent), now, until="2026-12-14") == "2026-12-14T21:00:00Z"
+
+
+def test_mechanic_boost_lasts_until_its_date():
+    rules = dict(RULES, mechanic_boost={"mechanics": ["orbit_duel", "core_race"], "factor": 2.0,
+                                        "until": "2026-12-21"})
+    base = factory.mech_weights(RULES, [], today="2026-12-10")
+    boosted = factory.mech_weights(rules, [], today="2026-12-21")
+    for m in ("orbit_duel", "core_race"):
+        assert base[m] > 0 and boosted[m] == pytest.approx(2 * base[m])
+    assert {k: v for k, v in boosted.items() if k not in ("orbit_duel", "core_race")} == \
+        {k: v for k, v in base.items() if k not in ("orbit_duel", "core_race")}
+    assert factory.mech_weights(rules, [], today="2026-12-22") == base  # expired
 
 
 def test_run_batch_renders_nothing_when_slots_through_until_are_full(tmp_path):
