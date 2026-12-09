@@ -72,8 +72,8 @@ def record(root, slot, meta_path):
     if os.path.exists(sched):
         with open(sched) as f:
             rows = json.load(f)
-    hh = int(slot[11:13])
-    rows.append({"slot_utc": slot, "slot_istanbul": f"{(hh + 3) % 24:02d}:00", "file": meta["file"],
+    local = dt.datetime.fromisoformat(slot.replace("Z", "+00:00")) + dt.timedelta(hours=3)
+    rows.append({"slot_utc": slot, "slot_istanbul": local.strftime("%H:%M"), "file": meta["file"],
                  "title": meta["title"], "description": meta["description"],
                  "duration_s": meta["duration_s"], "mechanic": meta["mechanic"]})
     rows.sort(key=lambda r: r["slot_utc"])

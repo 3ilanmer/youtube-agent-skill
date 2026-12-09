@@ -13,6 +13,8 @@ With `UNTIL` (a UTC date) it never fills a slot after that date and prints
 `every slot through UNTIL is filled` when there is nothing to do. Production runs once a day
 (20:07 UTC, after the daily feedback run) with `./run_batch.sh 8 "$(date -u -d tomorrow +%F)"`,
 so stock never reaches past tomorrow and each day's videos follow the latest rules.
+The slots come from `posting.utc_slots` in `production_rules.json` (six a day from 2026-12-10:
+06:00, 10:00, 12:00, 16:00, 18:30 and 21:00 UTC; see `/mnt/project-files/shorts/SLOT_PLAN.md`).
 
 ## Mechanics
 
@@ -70,6 +72,10 @@ above and registers it in `MECHANICS`.
 Each concept is a signature of mechanic, palette, instrument, scale and the main parameters.
 `log.jsonl` (or `$SHORTS_LOG`) keeps every signature made, and the sampler never reuses one. It also
 never makes the same mechanic twice in a row, favours the least-used mechanic and rotates hooks.
+
+`mechanic_boost` in the rules file (`{"mechanics": [...], "factor": 2.0, "until": "YYYY-MM-DD"}`)
+multiplies some mechanics' weights until that date, so new mechanics get shown before the daily
+feedback run has numbers on them. After the date the research and feedback weights apply alone.
 
 Length is tuned per video: a headless pre-run adjusts the difficulty knob (ring gap, split chance,
 growth, cut chance) until the payoff lands inside the length window, then the identical run is
