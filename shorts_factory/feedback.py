@@ -86,7 +86,10 @@ def when(v):
         return None
     if isinstance(v, (int, float)):
         return dt.datetime.fromtimestamp(v / 1000 if v > 1e11 else v, dt.timezone.utc)
-    s = str(v).strip().replace("Z", "+00:00").replace(" ", "T", 1)
+    s = str(v).strip()
+    if re.fullmatch(r"\d{14}", s):  # Metricool compact form 20261208060207 (UTC)
+        return dt.datetime.strptime(s, "%Y%m%d%H%M%S").replace(tzinfo=dt.timezone.utc)
+    s = s.replace("Z", "+00:00").replace(" ", "T", 1)
     try:
         t = dt.datetime.fromisoformat(s)
     except ValueError:
