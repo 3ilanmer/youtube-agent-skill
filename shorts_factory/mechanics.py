@@ -433,6 +433,13 @@ class GrowBall(Mechanic):
 
 
 # ======================================================================
+TEAM_RGB = {"RED": (1.0, 0.24, 0.30), "BLUE": (0.25, 0.55, 1.0), "GREEN": (0.30, 0.95, 0.45),
+            "YELLOW": (1.0, 0.86, 0.20), "PURPLE": (0.72, 0.42, 1.0), "ORANGE": (1.0, 0.56, 0.12),
+            "PINK": (1.0, 0.45, 0.78), "CYAN": (0.30, 0.95, 1.0)}
+TEAM_QUADS = [("RED", "BLUE", "GREEN", "YELLOW"), ("PINK", "CYAN", "ORANGE", "PURPLE"),
+              ("RED", "CYAN", "YELLOW", "PURPLE"), ("ORANGE", "BLUE", "GREEN", "PINK")]
+
+
 class ColorWar(Mechanic):
     """Team balls repaint the grid; the team owning most cells at the buzzer wins."""
 
@@ -454,12 +461,10 @@ class ColorWar(Mechanic):
             self.grid[h:, :h] = 2
             self.grid[h:, h:] = 3
             homes = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
-        offs = rng.uniform(0, 1)
-        self.cols = [pal_color(pal, (offs + i / self.k) % 1.0) for i in range(self.k)]
-        # keep teams visually distinct even on narrow palettes
-        if pal["h1"] - pal["h0"] < 0.5:
-            base = rng.uniform(0, 1)
-            self.cols = [colorsys.hsv_to_rgb((base + i / self.k) % 1, 0.75, 1.0) for i in range(self.k)]
+        # fixed, well-separated named colours: winter skins (all blues, all golds) made the teams
+        # look alike and the winner's name ("BLUE WINS!") meaningless
+        quad = TEAM_QUADS[int(rng.integers(len(TEAM_QUADS)))]
+        self.cols = [TEAM_RGB[name] for name in quad[:self.k]]
         self.balls = []
         for i, (hx, hy) in enumerate(homes):
             for _ in range(p["balls_per_team"]):

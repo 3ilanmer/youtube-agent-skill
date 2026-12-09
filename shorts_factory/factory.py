@@ -47,12 +47,15 @@ DEFAULT_RULES = {
                            "pool": ["#satisfying", "#oddlysatisfying", "#physics", "#simulation", "#shorts"]},
               "templates": []},
     "mechanics_priority": [
-        {"mechanic": "split_multiply_into_shape", "weight": 0.30},
-        {"mechanic": "ring_escape_big_count", "weight": 0.25},
-        {"mechanic": "giant_ball_escape / stuck", "weight": 0.15},
-        {"mechanic": "crush_cut_saw", "weight": 0.15},
-        {"mechanic": "color_war", "weight": 0.10},
-        {"mechanic": "grow_ball", "weight": 0.05},
+        {"mechanic": "split_multiply_into_shape", "weight": 0.22},
+        {"mechanic": "ring_escape_big_count", "weight": 0.18},
+        {"mechanic": "giant_ball_escape / stuck", "weight": 0.12},
+        {"mechanic": "crush_cut_saw", "weight": 0.12},
+        {"mechanic": "spiral_reach_center", "weight": 0.12},
+        {"mechanic": "pick_a_side_battle", "weight": 0.10},
+        {"mechanic": "marble_race", "weight": 0.08},
+        {"mechanic": "color_war", "weight": 0.06},
+        {"mechanic": "grow_ball", "weight": 0.0},
         {"mechanic": "pendulum_wave", "weight": 0.0},
     ],
     "seasonal": "",
@@ -268,6 +271,7 @@ def sample_concept(rng, history, rules, force=None, month=None):
 
 def make_title(concept, rules, rng, mech_obj=None):
     fill = {"N": concept["N"] if concept["N"] is not None else "", "payoff": "reveal"}
+    fill.update(concept["params"].get("title_fill", {}))  # plug-ins: team names etc. ({A} or {B}?)
     if concept["mechanic"] == "split_shape":
         fill["EMOJI_SHAPE"] = SHAPES[concept["params"]["shape"]]["emoji"]
     if concept["mechanic"] == "grow_ball" and mech_obj is not None:
