@@ -115,7 +115,7 @@ class _Sim:
         xs = np.linspace(XL + 120, XR - 120, n)
         for k in range(n):
             self.m.append({"x": float(xs[k]) + rr.uniform(-15, 15), "y": 180.0 + rr.uniform(-20, 20),
-                           "vx": rr.uniform(-80, 80), "vy": 0.0, "done": False})
+                           "vx": rr.uniform(-80, 80), "vy": rr.uniform(250, 350), "done": False})
         self.winner = None
         self.lead = None
         self.lead_changes = 0
@@ -307,7 +307,7 @@ class MarbleRace(Mechanic):
         ys = sorted((m["y"] for m in sim.m), reverse=True)
         lead = min(ys[0], sim.finish + 60)
         third = ys[min(2, len(ys) - 1)]
-        target_zoom = max(0.62, min(1.0, 900.0 / (lead - third + 520.0)))
+        target_zoom = max(0.75, min(1.0, 950.0 / (lead - third + 520.0)))
         if self.done_t is not None:
             target_zoom = self.zoom
         self.zoom += (target_zoom - self.zoom) * 0.05
