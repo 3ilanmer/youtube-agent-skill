@@ -8,6 +8,7 @@
 # With until (a UTC date, YYYY-MM-DD) it fills at most count empty slots up to and including
 # that date and stops once they are all taken. The daily run keeps stock one day ahead with
 #   ./run_batch.sh 8 "$(date -u -d tomorrow +%F)"
+# SHORTS_MECHANIC=<id> forces one mechanic for a one-off batch (e.g. to try a new one in real slots).
 # The no-repeat log lives next to the videos so it survives fresh containers.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +26,7 @@ for _ in $(seq "$count"); do
   fi
   day="${slot%%T*}"
   work="$(mktemp -d)"
-  python3 "$here/factory.py" --count 1 --out "$work"
+  python3 "$here/factory.py" --count 1 --out "$work" ${SHORTS_MECHANIC:+--mechanic "$SHORTS_MECHANIC"}
   mkdir -p "$root/$day"
   cp "$work"/*.mp4 "$work"/*.json "$root/$day/"
   python3 "$here/next_slot.py" "$root" --record "$slot" "$work"/*.json

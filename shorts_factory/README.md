@@ -18,12 +18,12 @@ so stock never reaches past tomorrow and each day's videos follow the latest rul
 
 | id | what happens | payoff | weight |
 |---|---|---|---|
-| `split_shape` | balls multiply inside an emoji outline (tree, gift, bell, star, heart...) | the shape is revealed as a mosaic | 30% |
-| `ring_tunnel` | 100 to 1000 rotating rings; the camera zooms out as each breaks, aligned gaps chain into streaks | ESCAPED! | 25% |
-| `giant_ball` | a giant ball grows on every bounce and has to slip through a rotating gap | ESCAPED! or STUCK! | 15% |
-| `saw_cut` | a spinning saw halves pieces of a giant ball until there are N pieces | N PIECES! | 15% |
-| `color_war` | team balls repaint a grid; most cells at the buzzer wins | X WINS! | 10% |
-| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! | 5% |
+| `split_shape` | balls multiply inside an emoji outline (tree, gift, bell, star, heart...) | the shape is revealed as a mosaic | 22% |
+| `ring_tunnel` | 100 to 1000 rotating rings; the camera zooms out as each breaks, aligned gaps chain into streaks | ESCAPED! | 18% |
+| `giant_ball` | a giant ball grows on every bounce and has to slip through a rotating gap | ESCAPED! or STUCK! | 12% |
+| `saw_cut` | a spinning saw halves pieces of a giant ball until there are N pieces | N PIECES! | 12% |
+| `color_war` | team balls repaint a grid (fixed named team colours); most cells at the buzzer wins | X WINS! | 6% |
+| `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! | paused |
 | `pendulum_wave`, `ring_escape`, `split_overflow` | earlier mechanics, kept but paused | | 0% |
 
 Weights, lengths (25-35 s, 30% short 12-20 s, never over 40 s), title templates and hashtags come from
@@ -53,6 +53,13 @@ register it in `MECHANICS`. To be sampled it also needs:
 | `shape_fill` | balls multiply inside a tree/star/gift/snowman/heart outline and pile up until it is full | MERRY CHRISTMAS! / FULL! | split_multiply_into_shape |
 | `giant_escape` | a ball grows every bounce inside 1-3 walls with one gap each | ESCAPED! / STUCK! | giant_ball_escape / stuck |
 | `block_breaker` | balls smash through 500-3000 tiny blocks, splitting as they go | ALL N GONE! | ring_escape_big_count |
+| `core_dive` | gravity pulls a ball inward through 5-10 rotating gap rings to a glowing core; it can bounce back out | CENTER! | spiral_reach_center |
+| `core_race` | the same with 3 named balls ("Red, Green or Blue? Pick one"), live RINGS LEFT board | X WINS! | spiral_reach_center |
+| `orbit_duel` | two named balls fight with orbiting satellites; hits take HP, every 3rd hit adds a satellite, the trailing ball spins faster | X WINS! | pick_a_side_battle |
+| `marble_race` | 5-6 named marbles race down pegs, ramps, spinners and funnels; the camera follows the leader | X WINS! | marble_race |
+
+The pick-a-side mechanics fill `{A}`, `{B}`, `{C}` in their titles from `params["title_fill"]`, and pre-run
+several launches to keep the one with the most lead changes or setbacks that still lands in the length window.
 
 Each module in `extra/` declares `NAME`, `CLASS`, `CATEGORY`, `TITLES`, `TUNE`, `sample(rng)` and
 optionally `adjust(p, rng, window, short, winter)`; `extra/__init__.py` turns that into the contract
