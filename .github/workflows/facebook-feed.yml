@@ -1,0 +1,39 @@
+name: facebook-feed
+
+# Publishes facebook_feed/feed.xml to the `facebook-feed` branch every 30 minutes.
+# Zapier (RSS by Zapier -> Facebook Pages "Create Page Video") posts each new item
+# to the Orbit Bliss Facebook Page. Queue: facebook_feed/queue.json on main.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: facebook-feed
+  cancel-in-progress: false
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python facebook_feed/build_feed.py --out /tmp/feed.xml
+      - name: Push feed.xml to the facebook-feed branch if it changed
+        run: |
+          git config user.name "orbit-bliss-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin facebook-feed >/dev/null; then
+            git fetch -q origin facebook-feed
+            git checkout -q -B facebook-feed origin/facebook-feed
+          else
+            git checkout -q --orphan facebook-feed
+            git rm -rq --cached . && git clean -fdq
+          fi
+          cp /tmp/feed.xml feed.xml
+          git add feed.xml
+          if git diff --cached --quiet; then echo "feed unchanged"; exit 0; fi
+          git commit -qm "facebook feed: $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin facebook-feed
