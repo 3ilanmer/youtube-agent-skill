@@ -82,3 +82,8 @@ def test_late_post_with_repeated_title_matches_nearest_day(tmp_path):
                           feedback.YT_FIELDS)
     m = feedback.match(posts, feedback.catalog(str(shorts)), "title")
     assert list(m) == ["d8-split_shape"]
+
+
+def test_metricool_compact_timestamp():
+    t = feedback.when("20261208060207")
+    assert t == dt.datetime(2026, 12, 8, 6, 2, 7, tzinfo=dt.timezone.utc)
