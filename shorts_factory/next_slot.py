@@ -15,11 +15,56 @@ import datetime as dt
 import glob
 import json
 import os
+import re
 import sys
 
 RULES_PATH = os.environ.get("SHORTS_RULES", "/mnt/project-files/research/production_rules.json")
 DEFAULT_SLOTS = ["06:00", "12:00", "16:00", "21:00"]
 LEAD = dt.timedelta(minutes=20)  # a slot closer than this is too late to fill
+
+# Comment prompt per mechanic, matched to what the video asks. The scheduler posts the TikTok
+# caption as is and uses its second line as the Instagram comment question.
+ASK = {
+    "ring_tunnel": "Guess how many rings before it escapes 👇",
+    "ring_escape": "Guess how many rings before it escapes 👇",
+    "split_shape": "Guess the shape before it's full 👇",
+    "split_overflow": "Overflow or not? Comment YES or NO before the end 👇",
+    "saw_cut": "Guess the final piece count 👇",
+    "cut_crush": "Guess the final piece count 👇",
+    "giant_ball": "Escape or stuck? Comment before the end 👇",
+    "giant_escape": "Escape or stuck? Comment before the end 👇",
+    "grow_ball": "Guess how big it gets 👇",
+    "shape_fill": "Guess the final count before it's full 👇",
+    "block_breaker": "Guess how many blocks it breaks 👇",
+    "color_war": "Pick your color in the comments 👇",
+    "orbit_duel": "Comment your color before the end 👇",
+    "core_race": "Pick your color before it ends 👇",
+    "marble_race": "Which color wins? Comment before the end 👇",
+    "core_dive": "Will it reach the center? Comment YES or NO 👇",
+    "pendulum_wave": "Comment the second they line up again 👇",
+}
+SONG_ASK = "Name the song in the comments 👇"
+SUBJECT = {
+    "ring_tunnel": "#ballescape", "ring_escape": "#ballescape", "giant_escape": "#ballescape",
+    "core_dive": "#ballescape", "split_shape": "#multiplyingballs", "split_overflow": "#multiplyingballs",
+    "saw_cut": "#satisfyingcut", "cut_crush": "#satisfyingcut", "giant_ball": "#bouncingball",
+    "grow_ball": "#bouncingball", "color_war": "#colorbattle", "orbit_duel": "#colorbattle",
+    "core_race": "#ballrace", "marble_race": "#marblerace",
+}
+EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
+
+
+def tiktok_caption(meta):
+    """Hook line, a comment prompt that matches the video, then 5 hashtags (no #shorts)."""
+    title = meta.get("title", "")
+    hook = meta.get("hook") or re.sub(r"\s*\(.*?\)", "", title.split(" #")[0])
+    hook = re.sub(r"\s+", " ", EMOJI_RE.sub("", hook)).strip()
+    mech = meta.get("mechanic", "")
+    ask = SONG_ASK if title.startswith("Guess the song") else ASK.get(mech, "Comment your guess before the end 👇")
+    tags = ["#satisfying", "#oddlysatisfying", SUBJECT.get(mech, "#simulation"), "#physics"]
+    if meta.get("winter"):
+        tags.append("#christmas")
+    return f"{hook}\n{ask}\n\n" + " ".join(tags)
 
 
 def slots():
@@ -75,6 +120,7 @@ def record(root, slot, meta_path):
     local = dt.datetime.fromisoformat(slot.replace("Z", "+00:00")) + dt.timedelta(hours=3)
     rows.append({"slot_utc": slot, "slot_istanbul": local.strftime("%H:%M"), "file": meta["file"],
                  "title": meta["title"], "description": meta["description"],
+                 "tiktok_caption": tiktok_caption(meta),
                  "duration_s": meta["duration_s"], "mechanic": meta["mechanic"]})
     rows.sort(key=lambda r: r["slot_utc"])
     with open(sched, "w") as f:
