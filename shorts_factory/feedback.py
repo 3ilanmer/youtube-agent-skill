@@ -1,18 +1,20 @@
 """Daily feedback loop: learn from our own Shorts and nudge production_rules.json toward what works.
 
-    python feedback.py --yt yt_rows.json --tt tt_rows.json \
+    python feedback.py --yt yt_rows.json --tt tt_rows.json [--ig ig_rows.json] \
         [--shorts /mnt/project-files/shorts] [--rules /mnt/project-files/research/production_rules.json] \
         [--state /mnt/project-files/shorts/feedback] [--now 2026-12-10T20:00:00Z] [--dry-run]
 
 Inputs are the raw `rows` from Metricool analytics (getAnalyticsDataByMetrics) for the Orbit Bliss
 YouTube channel ("all videos" connector, YTVV*) and TikTok account (posts connector, TKPO*). Rows can
 be dicts keyed by field id (YTVV06) or metric name (views), or lists in the order of YT_FIELDS /
-TT_FIELDS below. Each post is matched to one of our videos through the schedule.json files the
+TT_FIELDS below. Instagram Reels (--ig, optional) take dict rows with the canonical keys
+(published, url, text, views, likes, comments, shares, avg_watch_s), e.g. built from Buffer's
+per-post metrics. Each post is matched to one of our videos through the schedule.json files the
 factory writes (publish time within 45 min of the slot, else the title / caption text).
 
 What it does:
   * scores each video that is at least MATURE_H hours old: views / median views on that platform,
-    averaged (in log space) over YouTube and TikTok;
+    averaged (in log space) over YouTube, TikTok and, when given, Instagram;
   * per research category (mechanic), length band, Istanbul slot and title template: lift = geometric
     mean of the scores;
   * moves mechanics_priority weights by lift ** (n / (n + PRIOR_N)), at most +-MAX_STEP per run, only
@@ -37,6 +39,7 @@ WIN_VIEWS = 1000
 MATCH_MIN = 45
 
 YT_FIELDS = ["YTVV02", "YTVV05", "YTVV17", "YTVV06", "YTVV08", "YTVV09", "YTVV11", "YTVV12"]
+IG_FIELDS = []  # Instagram rows must be dicts (see the module docstring)
 TT_FIELDS = ["TKPO02", "TKPO03", "TKPO05", "TKPO06", "TKPO07", "TKPO08", "TKPO09", "TKPO10",
              "TKPO13", "TKPO15"]
 ALIASES = {  # canonical -> keys accepted in a dict row
@@ -47,7 +50,7 @@ ALIASES = {  # canonical -> keys accepted in a dict row
     "likes": ["YTVV09", "TKPO08", "likes"],
     "comments": ["YTVV11", "TKPO09", "comments"],
     "shares": ["YTVV12", "TKPO10", "shares"],
-    "avg_watch_s": ["YTVV08", "TKPO15", "averageViewDuration"],
+    "avg_watch_s": ["YTVV08", "TKPO15", "averageViewDuration", "averageTimeWatched", "avg_watch_s"],
     "full_watch_rate": ["TKPO13", "fullVideoWatchedRate"],
 }
 
@@ -194,10 +197,10 @@ def gmean(xs):
     return math.exp(sum(math.log(max(x, 1e-3)) for x in xs) / len(xs)) if xs else None
 
 
-def score(vids, yt, tt, now):
+def score(vids, yt, tt, now, ig=None):
     mature = [v for v in vids if (now - v["slot"]).total_seconds() >= MATURE_H * 3600]
     per = {}
-    for name, m in (("youtube", yt), ("tiktok", tt)):
+    for name, m in (("youtube", yt), ("tiktok", tt), ("instagram", ig or {})):
         got = [(v, m[v["id"]]) for v in mature if v["id"] in m]
         if not got:
             continue
@@ -270,11 +273,12 @@ def update_rules(rules, by_cat, by_band):
 
 # ---------- main ----------
 
-def run(yt_raw, tt_raw, shorts_dir, rules_path, state_dir, now, dry_run=False):
+def run(yt_raw, tt_raw, shorts_dir, rules_path, state_dir, now, dry_run=False, ig_raw=None):
     vids = catalog(shorts_dir)
     yt = match(rows(yt_raw, YT_FIELDS), vids, "title")
     tt = match(rows(tt_raw, TT_FIELDS), vids, "caption")
-    scored = score(vids, yt, tt, now)
+    ig = match(rows(ig_raw, IG_FIELDS), vids, "caption") if ig_raw else {}
+    scored = score(vids, yt, tt, now, ig)
     rules = json.load(open(rules_path, encoding="utf-8"))
     by_cat = group(scored, lambda v: CATEGORY.get(v["mechanic"], v["mechanic"]))
     by_band = group(scored, band)
@@ -308,13 +312,13 @@ def run(yt_raw, tt_raw, shorts_dir, rules_path, state_dir, now, dry_run=False):
         abs(c["to"] - c["from"]) >= 0.03 for c in changes)
 
     findings = {
-        "date": now.strftime("%Y-%m-%d"), "matched": {"youtube": len(yt), "tiktok": len(tt)},
+        "date": now.strftime("%Y-%m-%d"), "matched": {"youtube": len(yt), "tiktok": len(tt), "instagram": len(ig)},
         "mature_videos": len(scored), "changes": changes, "promotion_candidate": winner,
         "meaningful": meaningful, "by_category": by_cat, "by_length": by_band,
         "by_slot_istanbul": by_slot, "by_title_template": by_tpl,
     }
     lines = [f"# Orbit Bliss feedback {findings['date']}", "",
-             f"Matched posts: YouTube {len(yt)}, TikTok {len(tt)}. Mature (>= {MATURE_H}h): {len(scored)}.", ""]
+             f"Matched posts: YouTube {len(yt)}, TikTok {len(tt)}, Instagram {len(ig)}. Mature (>= {MATURE_H}h): {len(scored)}.", ""]
     for name, g in (("Mechanic", by_cat), ("Length", by_band), ("Slot (Istanbul)", by_slot),
                     ("Title template", by_tpl)):
         if g:
@@ -351,6 +355,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--yt", required=True)
     ap.add_argument("--tt", required=True)
+    ap.add_argument("--ig", help="Instagram Reels rows (optional)")
     ap.add_argument("--shorts", default="/mnt/project-files/shorts")
     ap.add_argument("--rules", default=os.environ.get("SHORTS_RULES", "/mnt/project-files/research/production_rules.json"))
     ap.add_argument("--state", default="/mnt/project-files/shorts/feedback")
@@ -358,7 +363,9 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     now = when(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
-    findings, report = run(json.load(open(a.yt)), json.load(open(a.tt)), a.shorts, a.rules, a.state, now, a.dry_run)
+    ig = json.load(open(a.ig)) if a.ig else None
+    findings, report = run(json.load(open(a.yt)), json.load(open(a.tt)), a.shorts, a.rules, a.state, now,
+                           a.dry_run, ig_raw=ig)
     print(report)
     print(json.dumps({k: findings[k] for k in ("meaningful", "changes", "promotion_candidate")}, ensure_ascii=False))
 

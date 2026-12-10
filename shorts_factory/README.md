@@ -33,6 +33,8 @@ the research file (`$SHORTS_RULES`, default `/mnt/project-files/research/product
 the same values built in as a fallback. Every title is checked: at most 8 words, exactly one emoji,
 2-3 hashtags. In December 60% of videos get a winter skin (snow, Christmas palettes and shapes) and the
 bounce-driven mechanics can play a public-domain melody one note per bounce ("Guess the song").
+`song.share` in the rules file (e.g. `{"share": 0.33}`) makes that share of videos "Guess the song"
+videos on a melody mechanic (ring_tunnel, giant_ball, grow_ball); without it they come up by chance (~3%).
 
 ## Adding a mechanic
 
@@ -94,7 +96,8 @@ Istanbul slots, stronger mechanics first. It publishes nothing.
 ## Feedback loop (daily)
 
 `feedback.py` learns from our own posts. A daily scheduled task (22:47 Istanbul) pulls the Orbit Bliss
-YouTube (`YTVV*`) and TikTok (`TKPO*`) rows from Metricool analytics, and the script matches each post
+YouTube (`YTVV*`) and TikTok (`TKPO*`) rows from Metricool analytics, plus Instagram Reels rows from
+Buffer's per-post metrics (`--ig`, optional), and the script matches each post
 to its video through the `schedule.json` slots, scores videos older than 48 h against the platform
 median, and nudges `mechanics_priority` weights and the 12-20 s length share by the measured lift
 (at least 3 videos per group, at most ±30% a day, paused mechanics stay paused, active ones keep a 5%

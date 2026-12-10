@@ -42,7 +42,7 @@ def test_winner_mechanic_gains_weight_and_is_flagged_once(tmp_path):
     shorts, rules, yt, tt = setup(tmp_path)
     now = dt.datetime(2026, 12, 14, 20, tzinfo=dt.timezone.utc)
     f, report = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb"), now)
-    assert f["matched"] == {"youtube": 16, "tiktok": 16}
+    assert f["matched"] == {"youtube": 16, "tiktok": 16, "instagram": 0}
     assert f["mature_videos"] == 16
     new = {r["mechanic"]: r["weight"] for r in json.loads(rules.read_text())["mechanics_priority"]}
     assert new["split_multiply_into_shape"] > 0.30
@@ -67,7 +67,7 @@ def test_empty_metricool_rows(tmp_path):
     shorts, rules, _, _ = setup(tmp_path)
     f, _ = feedback.run({"rows": []}, {"rows": []}, str(shorts), str(rules), str(tmp_path / "fb"),
                         dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc), dry_run=True)
-    assert f["matched"] == {"youtube": 0, "tiktok": 0} and not f["meaningful"]
+    assert f["matched"] == {"youtube": 0, "tiktok": 0, "instagram": 0} and not f["meaningful"]
 
 
 def test_late_post_with_repeated_title_matches_nearest_day(tmp_path):
@@ -98,3 +98,20 @@ def test_plugin_mechanics_map_to_their_research_category():
         assert name in feedback.CATEGORY, name
     assert feedback.CATEGORY["core_race"] == "spiral_reach_center"
     assert feedback.CATEGORY["orbit_duel"] == "pick_a_side_battle"
+
+
+def test_instagram_rows_count_toward_the_score(tmp_path):
+    shorts, rules, yt, tt = setup(tmp_path)
+    now = dt.datetime(2026, 12, 14, 20, tzinfo=dt.timezone.utc)
+    ig = {"rows": []}
+    for day in range(4):
+        for i, m in enumerate(MECHS):
+            pub = dt.datetime(2026, 12, 8 + day, 6, 3, tzinfo=dt.timezone.utc) + dt.timedelta(hours=[0, 6, 10, 15][i])
+            # Instagram flips the YouTube/TikTok picture: giant_ball is the hit there
+            ig["rows"].append({"published": pub.isoformat(), "text": f"Video {day} {m}\n\nGuess 👇\n\n#reels",
+                               "views": 50000 if m == "giant_ball" else 800, "averageTimeWatched": 11.3})
+    f, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb"), now, ig_raw=ig)
+    assert f["matched"]["instagram"] == 16
+    no_ig, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb2"), now, dry_run=True)
+    lift = lambda g: g["giant_ball_escape / stuck"]["lift"]  # noqa: E731
+    assert lift(f["by_category"]) > lift(no_ig["by_category"])
