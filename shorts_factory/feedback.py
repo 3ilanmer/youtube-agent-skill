@@ -63,6 +63,26 @@ CATEGORY = {
 }
 
 
+def plugin_categories(extra_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra")):
+    """Plug-in mechanics declare CATEGORY = "..." in extra/<name>.py. Read it as text, so this
+    stays standard-library only and a new plug-in is learned without touching this file."""
+    out = {}
+    for path in glob.glob(os.path.join(extra_dir, "*.py")):
+        name = os.path.basename(path)[:-3]
+        if name.startswith("_"):
+            continue
+        try:
+            m = re.search(r"""^CATEGORY\s*=\s*["']([^"']+)["']""", open(path, encoding="utf-8").read(), re.M)
+        except OSError:
+            continue
+        if m:
+            out[name] = m.group(1)
+    return out
+
+
+CATEGORY.update(plugin_categories())
+
+
 # ---------- parsing ----------
 
 def num(v):

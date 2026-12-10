@@ -87,3 +87,14 @@ def test_late_post_with_repeated_title_matches_nearest_day(tmp_path):
 def test_metricool_compact_timestamp():
     t = feedback.when("20261208060207")
     assert t == dt.datetime(2026, 12, 8, 6, 2, 7, tzinfo=dt.timezone.utc)
+
+
+def test_plugin_mechanics_map_to_their_research_category():
+    # core_race and core_dive share "spiral_reach_center", orbit_duel is "pick_a_side_battle":
+    # without this their feedback lands in a bucket no mechanics_priority row is named after.
+    extra = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shorts_factory", "extra")
+    names = [f[:-3] for f in os.listdir(extra) if f.endswith(".py") and not f.startswith("_")]
+    for name in names:
+        assert name in feedback.CATEGORY, name
+    assert feedback.CATEGORY["core_race"] == "spiral_reach_center"
+    assert feedback.CATEGORY["orbit_duel"] == "pick_a_side_battle"
