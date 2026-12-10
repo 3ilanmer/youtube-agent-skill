@@ -242,3 +242,18 @@ def test_color_war_concepts_keep_the_board_moving():
         m.render = False
         factory.run(m, c["window"][1] + 4)
         assert m.flips / m.grid.size >= 0.3, c["params"]
+
+
+def test_song_share_makes_guess_the_song_videos():
+    import copy
+    rules = copy.deepcopy(RULES)
+    rules["song"] = {"share": 1.0}
+    rng = np.random.default_rng(7)
+    history = []
+    for _ in range(12):
+        c = factory.sample_concept(rng, history, rules, month=12)
+        assert c["mechanic"] in factory.MELODY_OK
+        assert c["music"]["melody"] and c["template"] == factory.SONG_TEMPLATE
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+    assert factory.song_share({"song": {"share": "x"}}) == 0.0
+    assert factory.song_share({}) == 0.0

@@ -184,17 +184,32 @@ def mech_weights(rules, history, today=None):
     return w
 
 
+def song_share(rules):
+    """rules["song"]["share"]: the share of videos made as 'Guess the song' (one note of a
+    public-domain melody per bounce, on a mechanic in MELODY_OK). 0 or absent: left to chance."""
+    try:
+        return max(0.0, min(1.0, float((rules.get("song") or {}).get("share", 0) or 0)))
+    except (TypeError, ValueError, AttributeError):
+        return 0.0
+
+
 def sample_concept(rng, history, rules, force=None, month=None):
     used = {h["signature"] for h in history}
     recent_titles = {h.get("title", "").split(" #")[0] for h in history[-12:]}
     month = month or dt.datetime.now(dt.timezone.utc).month
     seasonal = month == 12 and "december" in str(rules.get("seasonal", "")).lower()
+    share = song_share(rules)
+    want_song = bool(share) and not force and rng.random() < share
     for _ in range(800):
         if force:
             mech = force
         else:
             w = mech_weights(rules, history)
             names = [k for k, v in w.items() if v > 0]
+            if want_song and any(k in MELODY_OK for k in names):
+                names = [k for k in names if k in MELODY_OK]
+            else:
+                want_song = False
             wt = np.array([w[k] for k in names])
             mech = names[rng.choice(len(names), p=wt / wt.sum())]
         variant, window = pick_length(rng, rules)
@@ -202,7 +217,7 @@ def sample_concept(rng, history, rules, force=None, month=None):
         pal = str(rng.choice(list(WINTER_PALETTES if winter else PALETTES)))
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
                  "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
-        if mech in MELODY_OK and rng.random() < (0.5 if winter else 0.2):
+        if mech in MELODY_OK and (want_song or rng.random() < (0.5 if winter else 0.2)):
             music["melody"] = str(rng.choice(WINTER_MELODIES if winter else list(MELODIES)))
             music["transpose"] = int(rng.choice([0, 12]))
         short = variant == "short"
@@ -266,7 +281,7 @@ def sample_concept(rng, history, rules, force=None, month=None):
         sig = "|".join(map(str, (mech, pal, music["instrument"], music["scale"], music["melody"], variant) + key))
         if sig in used:
             continue
-        song = bool(music["melody"]) and rng.random() < 0.5
+        song = bool(music["melody"]) and (want_song or rng.random() < 0.5)
         cands = [SONG_TEMPLATE] if song else templates_for(mech, rules)
         fresh = [c for c in cands if c.split(" #")[0] not in recent_titles] or cands
         numbered = [c for c in fresh if "{N}" in c]
