@@ -134,6 +134,8 @@ def rows(raw, fields):
         for k in ("views", "likes", "comments", "shares", "avg_watch_s", "full_watch_rate"):
             rec[k] = num(rec[k])
         rec["text"] = str(rec["text"] or "")
+        f = r.get("file")  # exact video from buffer_scheduled.jsonl, when the export knows it
+        rec["file"] = os.path.basename(str(f)).rsplit(".", 1)[0] if f else None
         if rec["views"] is not None:
             out.append(rec)
     return out
@@ -170,7 +172,9 @@ def match(posts, vids, field):
     out, taken = {}, set()
     for p in posts:
         best = None
-        if p["published"]:
+        if p.get("file"):
+            best = next((v for v in vids if v["id"] == p["file"] and v["id"] not in taken), None)
+        if best is None and p["published"]:
             near = [(abs((v["slot"] - p["published"]).total_seconds()), v) for v in vids if v["id"] not in taken]
             near = [x for x in near if x[0] <= MATCH_MIN * 60]
             if near:
