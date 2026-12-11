@@ -22,6 +22,7 @@ import numpy as np
 
 from engine import CX, CY, FPS, confetti, pal_color, text
 from mechanics import Mechanic, TAU
+from physics import gap_half_angle, ring_contact, ring_overlap
 
 from extra._teams import TEAMS, ball as draw_ball, chips, pick_teams
 
@@ -34,6 +35,7 @@ TITLES = ["Can the ball reach the center? 🤔", "{N} rings to the center. Can i
 LW = 12.0
 R_OUT = 470.0
 CORE = 58.0
+CAPR = LW * 0.7   # the glowing gap edges are solid posts; the gap is the clear space between them
 
 
 def _wrap(a):
@@ -75,7 +77,7 @@ class _Sim:
         self.br = min(17.0, sp * 0.30)
         gap = max(p["gap"], 2 * self.br + 10)
         self.gap = gap
-        self.h = [math.asin(min(1.0, gap / 2 / R)) for R in self.R]
+        self.h = [gap_half_angle(R, gap, CAPR) for R in self.R]
         self.om, self.ph = [], []
         sgn = 1.0
         for i in range(n):
@@ -97,7 +99,7 @@ class _Sim:
             va = rr.uniform(0, TAU)
             self.balls.append({"x": CX + math.cos(a) * d, "y": CY + math.sin(a) * d,
                                "vx": math.cos(va) * v, "vy": math.sin(va) * v, "c": 0, "best": 0,
-                               "setbacks": 0, "jit": random.Random(rr.random())})
+                               "setbacks": 0, "jit": random.Random(rr.random()), "sealed": True})
         self.events = []   # (kind, ball, ring) since the last step
         self.winner = None
 
@@ -109,21 +111,33 @@ class _Sim:
         inner = self.R[c] if c < self.n else CORE
         return outer, inner
 
-    def _bounce(self, b, nx, ny, inward):
-        """Reflect off a wall with outward normal (nx, ny); inward=True means the wall is inside the ball."""
-        vn = b["vx"] * nx + b["vy"] * ny
-        if (inward and vn < 0) or (not inward and vn > 0):
-            b["vx"] -= 2 * vn * nx
-            b["vy"] -= 2 * vn * ny
-            j = b["jit"].uniform(-0.22, 0.22)
-            cj, sj = math.cos(j), math.sin(j)
-            b["vx"], b["vy"] = cj * b["vx"] - sj * b["vy"], sj * b["vx"] + cj * b["vy"]
-            s = math.hypot(b["vx"], b["vy"])
-            k = min(max(s, self.vmin), self.vmax) / max(s, 1e-6)
-            b["vx"] *= k
-            b["vy"] *= k
-            return True
-        return False
+    def _kick(self, b):
+        """After a wall hit: a little angular jitter and the speed kept inside [vmin, vmax]."""
+        j = b["jit"].uniform(-0.22, 0.22)
+        cj, sj = math.cos(j), math.sin(j)
+        b["vx"], b["vy"] = cj * b["vx"] - sj * b["vy"], sj * b["vx"] + cj * b["vy"]
+        s = math.hypot(b["vx"], b["vy"])
+        k = min(max(s, self.vmin), self.vmax) / max(s, 1e-6)
+        b["vx"] *= k
+        b["vy"] *= k
+
+    def _ring(self, b, i, t, solid=False):
+        """Contact with ring i (i = -1: the outer containment wall). Returns (kind, bounced)."""
+        if i < 0:
+            R, gc, h, om, solid = R_OUT, 0.0, 0.0, 0.0, True
+        else:
+            R, gc, h, om = self.R[i], self.gap_angle(i, t), self.h[i], self.om[i]
+        x, y, vx, vy, kind = ring_contact(b["x"], b["y"], b["vx"], b["vy"], self.br, CX, CY, R, LW, gc, h,
+                                          omega=om, cap_r=CAPR, solid=solid)
+        bounced = kind is not None and (vx != b["vx"] or vy != b["vy"])
+        b["x"], b["y"], b["vx"], b["vy"] = x, y, vx, vy
+        if bounced:
+            self._kick(b)
+        return kind, bounced
+
+    def ring_solid(self, b, i):
+        """The ring just behind the ball closes once the ball is clear of it (no back-out runs)."""
+        return (not self.back_out) and i == b["c"] - 1 and b["sealed"]
 
     def step(self, dt, t):
         self.events = []
@@ -136,50 +150,64 @@ class _Sim:
             b["vy"] -= self.g * ny * dt
             b["x"] += b["vx"] * dt
             b["y"] += b["vy"] * dt
-            dx, dy = b["x"] - CX, b["y"] - CY
-            d = math.hypot(dx, dy) or 1e-6
-            nx, ny = dx / d, dy / d
-            ang = math.atan2(ny, nx)
             c = b["c"]
-            outer, inner = self.walls(c)
             if c == self.n:
+                d = math.hypot(b["x"] - CX, b["y"] - CY)
                 if d - r <= CORE:
                     if self.winner is None:
                         self.winner = i
                         self.events.append(("core", i, c))
                     continue
-            elif d - r <= inner + LW / 2:
-                delta = _wrap(ang - self.gap_angle(c, t))
-                half = math.asin(min(1.0, r / inner))
-                if d < inner:   # the centre crossed the ring (through the gap, or it closed behind it)
+            else:
+                # inner ring: its gap is the way in, its gap edges are solid posts
+                kind, hit = self._ring(b, c, t)
+                d = math.hypot(b["x"] - CX, b["y"] - CY)
+                if d < self.R[c]:   # the centre is through the gap
                     b["c"] += 1
                     b["best"] = max(b["best"], b["c"])
+                    b["sealed"] = False
                     self.events.append(("through", i, c))
                     continue
-                if abs(delta) + half <= self.h[c]:
+                if hit:
+                    ang = math.atan2(b["y"] - CY, b["x"] - CX)
+                    near = kind == "cap" or abs(_wrap(ang - self.gap_angle(c, t))) < self.h[c] + 0.12
+                    self.events.append(("near" if near else "bounce", i, c))
+            # outer ring (or the containment wall)
+            o = c - 1
+            if o >= 0 and not b["sealed"]:
+                d = math.hypot(b["x"] - CX, b["y"] - CY)
+                b["sealed"] = d + r < self.R[o] - LW / 2 - 1
+            kind, hit = self._ring(b, o, t, solid=o >= 0 and self.ring_solid(b, o))
+            if o >= 0 and self.back_out:
+                d = math.hypot(b["x"] - CX, b["y"] - CY)
+                if d > self.R[o]:   # the centre slipped back out through the gap
+                    b["c"] -= 1
+                    b["setbacks"] += 1
+                    self.events.append(("setback", i, o))
                     continue
-                if True:
-                    if self._bounce(b, nx, ny, True):
-                        near = abs(delta) < self.h[c] + half + 0.12
-                        self.events.append(("near" if near else "bounce", i, c))
-                    b["x"] = CX + nx * (inner + LW / 2 + r + 0.3)
-                    b["y"] = CY + ny * (inner + LW / 2 + r + 0.3)
+            if hit:
+                self.events.append(("bounce", i, c))
+        # balls bounce off each other (equal mass, elastic)
+        bs = self.balls
+        for i in range(len(bs)):
+            for j in range(i + 1, len(bs)):
+                a, c_ = bs[i], bs[j]
+                dx, dy = c_["x"] - a["x"], c_["y"] - a["y"]
+                dd = math.hypot(dx, dy)
+                if dd >= 2 * r or dd < 1e-9:
                     continue
-            if d + r >= outer - LW / 2:
-                if c > 0 and self.back_out:
-                    delta = _wrap(ang - self.gap_angle(c - 1, t))
-                    half = math.asin(min(1.0, r / outer))
-                    if d > outer:   # the centre crossed back out (through the gap, or it closed behind it)
-                        b["c"] -= 1
-                        b["setbacks"] += 1
-                        self.events.append(("setback", i, c - 1))
-                        continue
-                    if abs(delta) + half <= self.h[c - 1]:
-                        continue
-                if self._bounce(b, nx, ny, False):
-                    self.events.append(("bounce", i, c))
-                b["x"] = CX + nx * (outer - LW / 2 - r - 0.3)
-                b["y"] = CY + ny * (outer - LW / 2 - r - 0.3)
+                nx, ny = dx / dd, dy / dd
+                rel = (c_["vx"] - a["vx"]) * nx + (c_["vy"] - a["vy"]) * ny
+                if rel < 0:
+                    a["vx"] += rel * nx
+                    a["vy"] += rel * ny
+                    c_["vx"] -= rel * nx
+                    c_["vy"] -= rel * ny
+                push = (2 * r - dd) / 2
+                a["x"] -= nx * push
+                a["y"] -= ny * push
+                c_["x"] += nx * push
+                c_["y"] += ny * push
         return self.winner
 
 
@@ -255,6 +283,7 @@ class CoreDive(Mechanic):
         self.flash = [0.0] * n
         self.flash_col = [(1, 1, 1)] * n
         self.trails = [[] for _ in self.sim.balls]
+        self.seal_t = {}                 # no back-out: ring index -> time its gap closed behind the ball
         self.core_pulse = 0.0
         self.setback_t = -9.0
         self.winner = None
@@ -303,9 +332,26 @@ class CoreDive(Mechanic):
                 return True
         if len(sim.balls) == 1:
             # rings above the ball stay only while the ball can still bounce back through them
+            b = sim.balls[0]
             for i in range(sim.n):
-                self.alive[i] = i >= sim.balls[0]["c"] - (1 if sim.back_out else 0)
+                # the ring right behind the ball stays: it is still a wall (open, or closed behind it)
+                self.alive[i] = i >= b["c"] - 1
+            o = b["c"] - 1
+            if o >= 0 and sim.ring_solid(b, o) and o not in self.seal_t:
+                self.seal_t[o] = t
         return False
+
+    def check(self, t):
+        sim = self.sim
+        if self.done_t is not None:
+            return
+        for b in sim.balls:
+            for i in range(sim.n):
+                if not self.alive[i]:
+                    continue
+                self.sanity.worst("wall_clip_px", ring_overlap(b["x"], b["y"], sim.br, CX, CY, sim.R[i], LW,
+                                                               sim.gap_angle(i, t), sim.h[i], cap_r=CAPR,
+                                                               solid=sim.ring_solid(b, i)))
 
     def _burst(self, i, col, n):
         R = self.sim.R[i]
@@ -331,7 +377,16 @@ class CoreDive(Mechanic):
             R = sim.R[i]
             gc = sim.gap_angle(i, t)
             h = sim.h[i]
+            if i in self.seal_t:  # the gap slides shut behind the ball
+                h *= max(0.0, 1 - (t - self.seal_t[i]) / 0.25)
             al = 1.0 if i >= front else 0.35
+            if h <= 1e-3:
+                for lw, a in ((LW * 2.6, 0.10), (LW, 1.0)):
+                    cr.set_line_width(lw)
+                    cr.set_source_rgba(*self.ring_cols[i], a * al)
+                    cr.arc(CX, CY, R, 0, TAU)
+                    cr.stroke()
+                continue
             rgb = self.ring_cols[i]
             a0, a1 = gc + h, gc + TAU - h
             for lw, a in ((LW * 2.6, 0.10), (LW, 1.0)):

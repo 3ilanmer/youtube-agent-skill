@@ -11,6 +11,7 @@ import cairo
 
 from engine import (CX, CY, FPS, FONT, H, W, Particles, confetti, glow_circle, midi_freq, pal_color,
                     scale_freq, text, wrap_text)
+from physics import Sanity, collide_discs, gap_half_angle, overlap_stats, ring_contact, ring_overlap
 
 TAU = 2 * math.pi
 
@@ -50,6 +51,10 @@ class Mechanic:
         self.finale_y = CY
         self.finale_rgb = (1, 1, 1)
         self.hide_hook_in_finale = False
+        self.sanity = Sanity()  # worst physics glitches seen; qc rejects a render that crosses its limits
+
+    def check(self, t):
+        """Called once per rendered frame: record glitch metrics into self.sanity."""
 
     # sound -------------------------------------------------------------
     def play(self, t, idx=None, gain=0.6, kind="hit", octave_span=2):
@@ -677,7 +682,7 @@ class PendulumWave(Mechanic):
 # ======================================================================
 class SplitShape(Mechanic):
     """Balls multiply inside an emoji outline; at the target the picture is revealed as a mosaic."""
-    substeps = 2
+    substeps = 4  # small fast balls in a crowd: finer steps so contacts never get skipped
 
     def __init__(self, rng, pal, music, params):
         super().__init__(rng, pal, music, params)
@@ -692,20 +697,27 @@ class SplitShape(Mechanic):
         self.AB = self.B - self.A
         self.AB2 = np.maximum(np.sum(self.AB ** 2, 1), 1e-9)
         area = polygon_area(self.A)
+        self.area = area
+        self.relax_r = None
         self.target = p["target"]
-        self.br = float(np.clip(math.sqrt(1.7 * area / (math.pi * self.target)), 5.0, 16.0))
+        # balls really collide now, so at the target they may cover only ~55% of the outline
+        # (they used to cover 170% by overlapping); the reveal then grows them into a full mosaic
+        self.br = float(np.clip(math.sqrt(0.55 * area / (math.pi * self.target)), 4.0, 16.0))
         self.g = p["gravity"]
         self.P = np.array([[CX, CY - 40.0]])
         a = rng.uniform(0, TAU)
         self.V = np.array([[math.cos(a) * 750, math.sin(a) * 750]])
         self.C = np.array([0.0])
+        self.age = np.array([1.0])  # a newborn ball waits a beat before it can split (no chain reactions)
         self.frozen = False
         self.finale_y = 250
         self.hide_hook_in_finale = True
         self.mosaic = None
 
-    def _collide(self):
+    def _collide(self, r=None):
+        """Keep the balls inside the outline; returns the balls that bounced off it."""
         from shapes import inside
+        r = self.br if r is None else r
         P = self.P
         AP = P[:, None, :] - self.A[None, :, :]
         tt = np.clip(np.sum(AP * self.AB[None], 2) / self.AB2[None], 0, 1)
@@ -717,25 +729,41 @@ class SplitShape(Mechanic):
         dmin = dist[ar, j]
         Cj = Cp[ar, j]
         ins = inside(P, self.A, self.B)
-        hit = (~ins) | (dmin < self.br)
+        hit = (~ins) | (dmin < r)
         if not hit.any():
             return np.zeros(0, int)
         idx = np.nonzero(hit)[0]
         dv = P[idx] - Cj[idx]
         dd = np.maximum(dmin[idx], 1e-6)[:, None]
         n_in = np.where(ins[idx, None], dv / dd, -dv / dd)
-        self.P[idx] = Cj[idx] + n_in * (self.br + 0.3)
+        self.P[idx] = Cj[idx] + n_in * (r + 0.3)
         vn = np.sum(self.V[idx] * n_in, 1)
         out = vn < 0
         self.V[idx[out]] -= 2 * vn[out, None] * n_in[out]
         return idx[out]
 
+    def _settle(self, t):
+        """After the payoff the balls spread into an even mosaic (no holes, no stacked balls)."""
+        if t - self.done_t > 0.8:
+            return
+        Vz = np.zeros_like(self.P)
+        for _ in range(4):
+            collide_discs(self.P, Vz, self.relax_r * 1.04, e=0.0, iters=1, relax=0.7)
+            self._collide(self.relax_r * 0.85)
+
     def step(self, dt, t):
         if self.frozen:
+            self._settle(t)
             return True
         self.V[:, 1] += self.g * dt
         self.P += self.V * dt
+        self.age += dt
+        collide_discs(self.P, self.V, self.br, e=1.0, iters=2)   # balls bounce off each other
         bounced = self._collide()
+        if len(bounced):  # wall hits keep the swarm lively (crowds would otherwise pile up and jitter)
+            sp_b = np.maximum(np.hypot(self.V[bounced, 0], self.V[bounced, 1]), 1e-6)
+            self.V[bounced] *= (np.maximum(sp_b, 650.0) / sp_b)[:, None]
+        bounced = bounced[self.age[bounced] > 0.35]
         if len(bounced):
             roll = self.rng.random(len(bounced)) < min(1.0, self.p["split_p"] / math.sqrt(len(self.P)))
             kids = bounced[roll][:max(0, self.target - len(self.P))]
@@ -743,10 +771,16 @@ class SplitShape(Mechanic):
                 ang = self.rng.uniform(-0.5, 0.5, len(kids))
                 vx, vy = self.V[kids, 0], self.V[kids, 1]
                 nv = np.stack([vx * np.cos(ang) - vy * np.sin(ang), vx * np.sin(ang) + vy * np.cos(ang)], 1)
+                # the child appears beside its parent (not on top of it); contacts push them apart
+                sp_ = np.maximum(np.hypot(nv[:, 0], nv[:, 1]), 1e-6)[:, None]
+                side = np.stack([-nv[:, 1], nv[:, 0]], 1) / sp_ * self.br
                 n0 = len(self.P)
-                self.P = np.vstack([self.P, self.P[kids]])
+                self.P = np.vstack([self.P, self.P[kids] + side])
                 self.V = np.vstack([self.V, nv])
                 self.C = np.concatenate([self.C, ((n0 + np.arange(len(kids))) * 0.618034) % 1.0])
+                self.age[kids] = 0.0
+                self.age = np.concatenate([self.age, np.zeros(len(kids))])
+                self._collide()
                 for _ in range(min(len(kids), 2)):
                     self.play(t, None, 0.5)
         sp = np.hypot(self.V[:, 0], self.V[:, 1])
@@ -757,8 +791,8 @@ class SplitShape(Mechanic):
             self.frozen = True
             self.done_t = t
             self.V[:] = 0
-            loc = (self.P - np.array([CX, CY])) / self.S
-            self.mosaic = np.array([self.shape["color"](x, y) for x, y in loc])
+            # even hex spacing that fills the outline with exactly this many balls
+            self.relax_r = 0.5 * math.sqrt(2 * self.area / (math.sqrt(3) * len(self.P)))
             self.fanfare(t)
             if self.render:
                 n = 120
@@ -768,6 +802,13 @@ class SplitShape(Mechanic):
                                  np.tile((1, 1, 0.9), (n, 1)), size=4, life=1.2)
             return True
         return False
+
+    def check(self, t):
+        from shapes import inside
+        self.sanity.worst("outside_wall", float((~inside(self.P, self.A, self.B)).sum()))
+        grown = self.age > 0.2  # a newborn ball starts half on its parent; contacts part them
+        if not self.frozen and grown.sum() >= 20:
+            self.sanity.sustained("overlap_share", overlap_stats(self.P[grown], self.br)[0])
 
     def draw(self, cr, t):
         cr.set_line_join(1)
@@ -781,8 +822,12 @@ class SplitShape(Mechanic):
         mix = 0.0
         if self.done_t is not None:
             mix = min(1.0, (t - self.done_t) / 0.6)
+            if t - self.done_t <= 0.85 or self.mosaic is None:  # colours follow the settling balls
+                loc = (self.P - np.array([CX, CY])) / self.S
+                self.mosaic = np.array([self.shape["color"](x, y) for x, y in loc])
         glow = len(self.P) < 100
-        r = self.br * (1.0 + 0.25 * mix)
+        # the mosaic tiles grow just past the even spacing so the picture has no black holes
+        r = self.br if self.relax_r is None else self.br * (1 - mix) + self.relax_r * 1.12 * mix
         for i, ((x, y), u) in enumerate(zip(self.P, self.C)):
             c = pal_color(self.pal, u % 1.0)
             if mix > 0:
@@ -925,13 +970,16 @@ class RingTunnel(Mechanic):
 # ======================================================================
 class GiantBall(Mechanic):
     """A giant ball grows on every bounce. Will it slip through the gap before it gets too big?"""
+    CAP = 11.0   # radius of the glowing gap edges, which are solid posts
 
     def __init__(self, rng, pal, music, params):
         super().__init__(rng, pal, music, params)
         p = params
         self.R = 430.0
+        self.Rm = self.R + 6          # centre line of the drawn wall (12 px wide)
         self.alpha = math.radians(p["gap_deg"] / 2)
-        self.limit = self.R * math.sin(self.alpha)  # radius at which it can never fit
+        # radius at which it can never fit between the two gap posts
+        self.limit = self.Rm * math.sin(self.alpha) - self.CAP
         self.r = p["fit0"] * self.limit
         self.dr = p["dr"]
         self.g = p["gravity"]
@@ -946,52 +994,54 @@ class GiantBall(Mechanic):
     def gap_angle(self, t):
         return self.phi0 + self.w * t
 
+    def _contact(self, t):
+        x, y, vx, vy, kind = ring_contact(self.pos[0], self.pos[1], self.vel[0], self.vel[1], self.r,
+                                          CX, CY, self.Rm, 12.0, self.gap_angle(t), self.alpha,
+                                          omega=self.w, cap_r=self.CAP)
+        bounced = kind is not None and (vx != self.vel[0] or vy != self.vel[1])
+        self.pos = np.array([x, y])
+        self.vel = np.array([vx, vy])
+        return kind, bounced
+
     def step(self, dt, t):
         self.vel[1] += self.g * dt
         self.pos += self.vel * dt
-        q = self.pos - (CX, CY)
-        d = math.hypot(*q)
         if self.done_t is not None:
-            if self.outcome == "stuck" and d + self.r >= self.R:  # keep it rattling inside
-                nrm = q / max(d, 1e-6)
-                vn = self.vel @ nrm
-                if vn > 0:
-                    self.vel -= 2 * vn * nrm
-                self.pos = np.array([CX, CY]) + nrm * (self.R - self.r - 0.3)
+            if self.outcome == "stuck":  # keep it rattling inside, against the real wall
+                self._contact(t)
             return True
-        if self.passing:
-            if d - self.r > self.R + 4:
-                self.done_t, self.outcome = t, "escaped"
-                confetti(self.parts, self.fx, self.pal, 300, *self.pos)
-                self.fanfare(t)
+        kind, bounced = self._contact(t)
+        d = math.hypot(self.pos[0] - CX, self.pos[1] - CY)
+        if d > self.Rm and not self.passing:  # centre is through the gap: it is squeezing out
+            self.passing = True
+            self.play(t, 2 * len(self.music["scale"]), 0.7, "pop")
+        if d - self.r > self.Rm + 10:
+            self.done_t, self.outcome = t, "escaped"
+            confetti(self.parts, self.fx, self.pal, 300, *self.pos)
+            self.fanfare(t)
+            return True
+        if bounced and not self.passing:
+            j = self.rng.uniform(-0.08, 0.08)
+            c, s_ = math.cos(j), math.sin(j)
+            self.vel = np.array([c * self.vel[0] - s_ * self.vel[1], s_ * self.vel[0] + c * self.vel[1]])
+            sp = math.hypot(*self.vel)
+            self.vel *= min(max(sp, self.p["vmin"]), 2000) / max(sp, 1e-6)
+            self.r += self.dr
+            self._contact(t)  # the bigger ball is pushed back off the wall right away
+            self.play(t, None, 0.65)
+            if self.r > self.limit:
+                self.done_t, self.outcome = t, "stuck"
+                self.finale_rgb = (1.0, 0.35, 0.35)
+                if self.render:
+                    self.events.append((t, 70.0, 0.9, "boom"))
                 return True
-            return False
-        if d + self.r >= self.R:
-            nrm = q / max(d, 1e-6)
-            diff = (math.atan2(nrm[1], nrm[0]) - self.gap_angle(t) + math.pi) % TAU - math.pi
-            half = math.asin(min(1.0, self.r / self.R))
-            if abs(diff) + half <= self.alpha:
-                self.passing = True
-                self.play(t, 2 * len(self.music["scale"]), 0.7, "pop")
-                return False
-            vn = self.vel @ nrm
-            if vn > 0:
-                self.vel -= 2 * vn * nrm
-                j = self.rng.uniform(-0.08, 0.08)
-                c, s_ = math.cos(j), math.sin(j)
-                self.vel = np.array([c * self.vel[0] - s_ * self.vel[1], s_ * self.vel[0] + c * self.vel[1]])
-                sp = math.hypot(*self.vel)
-                self.vel *= min(max(sp, self.p["vmin"]), 2000) / max(sp, 1e-6)
-                self.r += self.dr
-                self.play(t, None, 0.65)
-                if self.r > self.limit:
-                    self.done_t, self.outcome = t, "stuck"
-                    self.finale_rgb = (1.0, 0.35, 0.35)
-                    if self.render:
-                        self.events.append((t, 70.0, 0.9, "boom"))
-                    return True
-            self.pos = np.array([CX, CY]) + nrm * (self.R - self.r - 0.3)
         return False
+
+    def check(self, t):
+        if self.outcome == "escaped" or self.passing:
+            return
+        self.sanity.worst("wall_clip_px", ring_overlap(self.pos[0], self.pos[1], self.r, CX, CY, self.Rm, 12.0,
+                                                       self.gap_angle(t), self.alpha, cap_r=self.CAP))
 
     def draw(self, cr, t):
         ga = self.gap_angle(t)
@@ -1035,7 +1085,7 @@ class GiantBall(Mechanic):
 
 # ======================================================================
 class SawCut(Mechanic):
-    """A spinning saw slices a giant ball; every cut halves a piece's area."""
+    """A spinning saw slices a giant ball; a cut halves a piece, or quarters it while it is still big."""
     substeps = 3
 
     def __init__(self, rng, pal, music, params):
@@ -1053,14 +1103,30 @@ class SawCut(Mechanic):
         self.C = np.array([rng.uniform(0, 1)])
         self.age = np.array([1.0])
         self.rmin = 3.0
+        # pieces still more than ~2x the final size shatter into four instead of two: with real
+        # piece-to-piece contacts the blade is touched less often than when pieces overlapped
+        self.r_big = 1.0 * r0 / math.sqrt(max(1, self.target))
+        self.finale_y = 250          # payoff text where the hook was, not on top of the saw
+        self.hide_hook_in_finale = True
 
-    def step(self, dt, t):
-        c = np.array([CX, CY])
-        self.V[:, 1] += self.g * dt
-        self.P += self.V * dt
-        self.age += dt
-        if self.done_t is not None:
-            return True
+    def _saw_and_wall(self, c, spin=True):
+        """Pieces bounce off the saw hub (which flings them along its spin) and the arena wall."""
+        q = self.P - c
+        d = np.maximum(np.hypot(q[:, 0], q[:, 1]), 1e-6)
+        nrm = q / d[:, None]
+        saw = d < self.Rsaw + self.Rr
+        self._inward = np.zeros(len(self.P), bool)
+        if saw.any():
+            idx = np.nonzero(saw)[0]
+            n_ = nrm[idx]
+            tang = np.stack([-n_[:, 1], n_[:, 0]], 1)
+            vn = np.sum(self.V[idx] * n_, 1)
+            inward = vn < 0
+            self.V[idx[inward]] -= 2 * vn[inward, None] * n_[inward]
+            if spin:
+                self.V[idx] += tang * (self.w * self.Rsaw * 0.15)
+            self.P[idx] = c + n_ * (self.Rsaw + self.Rr[idx, None] + 0.3)
+            self._inward[idx] = inward
         q = self.P - c
         d = np.maximum(np.hypot(q[:, 0], q[:, 1]), 1e-6)
         nrm = q / d[:, None]
@@ -1070,39 +1136,71 @@ class SawCut(Mechanic):
             out = vn > 0
             V = self.V[wall]
             V[out] -= 2 * vn[out, None] * nrm[wall][out]
+            # wall hits keep pieces lively: crowded pieces would otherwise pile up at the bottom and jitter
+            # (fast enough off the floor to reach the blade: piece contacts share energy out evenly)
+            vmin = min(1700.0, 1.15 * math.sqrt(2 * self.g * (self.R - self.Rsaw)))
+            sp_w = np.maximum(np.hypot(V[out, 0], V[out, 1]), 1e-6)
+            V[out] *= (np.maximum(sp_w, vmin) / sp_w)[:, None]
             self.V[wall] = V
             self.P[wall] = c + nrm[wall] * (self.R - self.Rr[wall, None] - 0.3)
-        saw = d < self.Rsaw + self.Rr
+        return q, d, nrm, saw
+
+    def check(self, t):
+        if self.done_t is not None:
+            return  # after the payoff the wall is gone and the burst flies out on purpose
+        q = self.P - np.array([CX, CY])
+        d = np.hypot(q[:, 0], q[:, 1])
+        self.sanity.worst("outside_wall", float((d - self.Rr > self.R + 2).sum()))
+        grown = self.age > 0.2  # the two halves of a fresh cut start overlapping and fly apart
+        if grown.sum() >= 20:
+            self.sanity.sustained("overlap_share", overlap_stats(self.P[grown], self.Rr[grown])[0])
+
+    def step(self, dt, t):
+        c = np.array([CX, CY])
+        self.V[:, 1] += self.g * dt
+        self.P += self.V * dt
+        self.age += dt
+        collide_discs(self.P, self.V, self.Rr, e=1.0, iters=2)   # pieces bounce off each other
+        if self.done_t is not None:
+            return True  # the arena wall shattered at the payoff: the pieces burst out freely
+        q, d, nrm, saw = self._saw_and_wall(c)
         if saw.any():
             idx = np.nonzero(saw)[0]
-            n_ = nrm[idx]
-            tang = np.stack([-n_[:, 1], n_[:, 0]], 1)
-            vn = np.sum(self.V[idx] * n_, 1)
-            inward = vn < 0
-            self.V[idx[inward]] -= 2 * vn[inward, None] * n_[inward]
-            self.V[idx] += tang * (self.w * self.Rsaw * 0.15)
-            self.P[idx] = c + n_ * (self.Rsaw + self.Rr[idx, None] + 0.3)
-            ok = (self.age[idx] > 0.25) & (self.Rr[idx] / math.sqrt(2) > self.rmin)
-            cand = idx[ok & inward]
+            inward = self._inward[idx]
+            ok = (self.age[idx] > 0.15) & (self.Rr[idx] / math.sqrt(2) > self.rmin)
+            cand = idx[ok]  # any touch of the blade can cut (crowds rarely fly straight in)
             if len(cand):
                 roll = self.rng.random(len(cand)) < min(1.0, self.p["cut_p"] / math.sqrt(len(self.P)))
                 cut = cand[roll][:max(0, self.target - len(self.P))]
                 if len(cut):
-                    nr = self.Rr[cut] / math.sqrt(2)
+                    big = self.Rr[cut] > self.r_big
+                    spare = (self.target - len(self.P) - len(cut)) // 2   # 4-way cuts never overshoot
+                    big[np.nonzero(big)[0][max(0, spare):]] = False
+                    nr = self.Rr[cut] / np.where(big, 2.0, math.sqrt(2))
                     nn = nrm[cut]
                     tg = np.stack([-nn[:, 1], nn[:, 0]], 1)
                     base_p, base_v = self.P[cut].copy(), self.V[cut].copy()
                     kick = 240.0
-                    self.P[cut] = base_p + tg * nr[:, None] * 0.7
+                    off = tg * nr[:, None] * np.where(big, 1.0, 0.7)[:, None]
+                    self.P[cut] = base_p + off
                     self.V[cut] = base_v + tg * kick
                     self.Rr[cut] = nr
                     self.age[cut] = 0
-                    self.P = np.vstack([self.P, base_p - tg * nr[:, None] * 0.7])
-                    self.V = np.vstack([self.V, base_v - tg * kick])
-                    self.Rr = np.concatenate([self.Rr, nr])
-                    self.age = np.concatenate([self.age, np.zeros(len(cut))])
+                    newP, newV, newR, src = [base_p - off], [base_v - tg * kick], [nr], [cut]
+                    if big.any():  # the other two quarters fly off along the normal
+                        b = big
+                        for sgn in (1.0, -1.0):
+                            newP.append(base_p[b] + sgn * nn[b] * nr[b, None])
+                            newV.append(base_v[b] + sgn * nn[b] * kick * 0.6)
+                            newR.append(nr[b])
+                            src.append(cut[b])
+                    src = np.concatenate(src)
+                    self.P = np.vstack([self.P] + newP)
+                    self.V = np.vstack([self.V] + newV)
+                    self.Rr = np.concatenate([self.Rr] + newR)
+                    self.age = np.concatenate([self.age, np.zeros(len(src))])
                     n0 = len(self.C)
-                    self.C = np.concatenate([self.C, (self.C[cut] + 0.07 + 0.618034 * (n0 + np.arange(len(cut)))) % 1.0])
+                    self.C = np.concatenate([self.C, (self.C[src] + 0.07 + 0.618034 * (n0 + np.arange(len(src)))) % 1.0])
                     for _ in range(min(len(cut), 2)):
                         self.play(t, None, 0.55)
                     if self.render:
@@ -1112,6 +1210,8 @@ class SawCut(Mechanic):
                             ang = self.fx.uniform(0, TAU, 8)
                             self.parts.burst(np.tile(sp_, (8, 1)), np.stack([np.cos(ang), np.sin(ang)], 1) * 420,
                                              np.tile((1.0, 0.75, 0.3), (8, 1)), size=2.5, life=0.35)
+        collide_discs(self.P, self.V, self.Rr, e=1.0, iters=1)
+        self._saw_and_wall(c, spin=False)
         sp = np.hypot(self.V[:, 0], self.V[:, 1])
         fast = sp > 1800
         if fast.any():
@@ -1122,14 +1222,22 @@ class SawCut(Mechanic):
             dd = np.hypot(q[:, 0], q[:, 1]) + 1e-6
             self.V += q / dd[:, None] * self.fx.uniform(500, 1000, (len(self.P), 1))
             self.fanfare(t)
+            if self.render:  # the wall breaks so the burst visibly leaves through it
+                n = 140
+                ang = self.fx.uniform(0, TAU, n)
+                pts = np.stack([CX + np.cos(ang) * self.R, CY + np.sin(ang) * self.R], 1)
+                sp_ = self.fx.uniform(200, 700, n)
+                self.parts.burst(pts, np.stack([np.cos(ang), np.sin(ang)], 1) * sp_[:, None],
+                                 np.tile((1.0, 1.0, 1.0), (n, 1)), size=4, life=1.0)
             return True
         return False
 
     def draw(self, cr, t):
-        cr.set_line_width(7)
-        cr.set_source_rgba(1, 1, 1, 0.85)
-        cr.arc(CX, CY, self.R + 3.5, 0, TAU)
-        cr.stroke()
+        if self.done_t is None or t < self.done_t:
+            cr.set_line_width(7)
+            cr.set_source_rgba(1, 1, 1, 0.85)
+            cr.arc(CX, CY, self.R + 3.5, 0, TAU)
+            cr.stroke()
         glow = len(self.P) < 60
         for (x, y), r, u in zip(self.P, self.Rr, self.C):
             glow_circle(cr, x, y, r, pal_color(self.pal, u % 1.0), glow=glow and 6 < r < 40)

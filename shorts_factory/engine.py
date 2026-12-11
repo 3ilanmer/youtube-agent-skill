@@ -306,6 +306,33 @@ def confetti(parts: Particles, rng, pal, n=260, x=CX, y=CY, speed=1400):
     parts.burst(pts, vel, cols, size=7, life=2.2)
 
 
+# ------------------------------------------------------------------- background
+
+_BG_CACHE: dict = {}
+
+
+def background_surface(bg, cx=CX, cy=1000.0, r0=100.0, r1=1300.0):
+    """The radial backdrop as a cached surface, with a fixed +-1 level dither so the dark
+    gradient has no visible bands (8-bit video posterises smooth dark gradients)."""
+    key = (tuple(round(c, 4) for c in bg), cx, cy, r0, r1)
+    surf = _BG_CACHE.get(key)
+    if surf is not None:
+        return surf
+    inner = np.array([min(1.0, c * 2.2 + 0.02) for c in bg])
+    outer = np.array(bg, float)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = np.clip((np.hypot(xx + 0.5 - cx, yy + 0.5 - cy) - r0) / (r1 - r0), 0, 1)[..., None]
+    rgb = (inner * (1 - u) + outer * u) * 255.0
+    noise = np.random.default_rng(12345).random((H, W, 1)) + np.random.default_rng(54321).random((H, W, 1)) - 1.0
+    rgb = np.clip(np.round(rgb + noise), 0, 255).astype(np.uint8)
+    arr = np.empty((H, W, 4), np.uint8)
+    arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3] = rgb[..., 2], rgb[..., 1], rgb[..., 0], 255  # BGRA
+    surf = cairo.ImageSurface.create_for_data(memoryview(arr).cast("B"), cairo.FORMAT_ARGB32, W, H, W * 4)
+    _BG_CACHE[key] = surf
+    _BG_CACHE[(key, "buf")] = arr  # keep the pixel buffer alive as long as the surface
+    return surf
+
+
 # ------------------------------------------------------------------- video io
 
 class VideoWriter:
@@ -317,6 +344,8 @@ class VideoWriter:
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
              "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
              "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
+             # aq-mode 3 spends bits on dark flat areas: no colour banding in the dark gradients
+             "-x264-params", "aq-mode=3:aq-strength=0.9",
              "-movflags", "+faststart", self.tmp],
             stdin=subprocess.PIPE)
         self.surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)

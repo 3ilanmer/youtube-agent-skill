@@ -20,6 +20,7 @@ import numpy as np
 
 from engine import CX, CY, FPS, confetti, pal_color, text
 from mechanics import Mechanic, TAU
+from physics import gap_half_angle, ring_contact, ring_overlap
 
 NAME = "giant_escape"
 TARGET = (25.0, 33.0)
@@ -39,6 +40,7 @@ TAGS = ["#satisfying", "#physics", "#oddlysatisfying", "#simulation", "#shorts"]
 LW = 14.0
 RADII = {1: [452.0], 2: [345.0, 452.0], 3: [282.0, 368.0, 454.0]}
 FILL = 0.9  # stuck payoff once the ball radius reaches this share of the wall
+CAPR = LW * 0.75  # the glowing gap edges are solid posts of this radius; the gap is the clear space between them
 
 
 def _wrap(a):
@@ -54,7 +56,7 @@ class _Sim:
         self.n = n
         self.R = list(RADII[n])
         self.gap = float(p["gap"])
-        self.h = [math.asin(min(1.0, self.gap / 2 / R)) for R in self.R]
+        self.h = [gap_half_angle(R, self.gap, CAPR) for R in self.R]
         sgn = 1.0
         self.om, self.ph = [], []
         for i in range(n):
@@ -90,16 +92,16 @@ class _Sim:
         self.y += self.vy * dt
         if self.result is not None:
             return None
+        c = self.c
+        R = self.R[c]
+        Rin = R - LW / 2
+        x, y, vx, vy, kind = ring_contact(self.x, self.y, self.vx, self.vy, self.r, CX, CY, R, LW,
+                                          self.gap_angle(c, t), self.h[c], omega=self.om[c], cap_r=CAPR)
+        bounced = kind is not None and (vx != self.vx or vy != self.vy)
+        self.x, self.y, self.vx, self.vy = x, y, vx, vy
         dx, dy = self.x - CX, self.y - CY
         d = math.hypot(dx, dy)
-        c = self.c
-        Rin = self.R[c] - LW / 2
-        if d + self.r < Rin:
-            return None
-        nx, ny = (dx / d, dy / d) if d > 1e-6 else (0.0, 1.0)
-        delta = _wrap(math.atan2(ny, nx) - self.gap_angle(c, t))
-        half = math.asin(min(1.0, self.r / self.R[c]))
-        if 2 * self.r < self.gap and abs(delta) + half <= self.h[c]:
+        if d > R:  # the centre made it through the gap (only possible if the ball fits)
             self.c += 1
             if self.c >= self.n:
                 self.result = "escaped"
@@ -107,10 +109,19 @@ class _Sim:
                 return "escaped"
             self.last = ("wall", c)
             return None
-        vn = self.vx * nx + self.vy * ny
-        if vn > 0:
-            self.vx -= 2 * vn * nx
-            self.vy -= 2 * vn * ny
+        if c + 1 < self.n:
+            # a big ball can touch the next wall out while it is still inside this one
+            x, y, vx, vy, k2 = ring_contact(self.x, self.y, self.vx, self.vy, self.r, CX, CY, self.R[c + 1], LW,
+                                            self.gap_angle(c + 1, t), self.h[c + 1], omega=self.om[c + 1],
+                                            cap_r=CAPR)
+            if k2 is not None and abs(math.hypot(x - CX, y - CY) - d) < 2 * LW:
+                self.x, self.y, self.vx, self.vy = x, y, vx, vy
+                dx, dy = self.x - CX, self.y - CY
+                d = math.hypot(dx, dy)
+        if bounced:
+            nx, ny = (dx / d, dy / d) if d > 1e-6 else (0.0, 1.0)
+            delta = _wrap(math.atan2(ny, nx) - self.gap_angle(c, t))
+            half = math.asin(min(1.0, self.r / R))
             j = self.r_.uniform(-0.09, 0.09)
             cj, sj = math.cos(j), math.sin(j)
             self.vx, self.vy = cj * self.vx - sj * self.vy, sj * self.vx + cj * self.vy
@@ -119,8 +130,12 @@ class _Sim:
             self.vx *= k
             self.vy *= k
             self.bounces += 1
-            near = abs(delta) < self.h[c] + half
+            near = kind == "cap" or abs(delta) < self.h[c] + half
             self.r += self.dr_doom if self.doomed else self.dr
+            # the bigger ball is pushed back off the wall right away (no frame inside it)
+            self.x, self.y, self.vx, self.vy, _ = ring_contact(self.x, self.y, self.vx, self.vy, self.r, CX, CY, R,
+                                                               LW, self.gap_angle(c, t), self.h[c],
+                                                               omega=self.om[c], cap_r=CAPR)
             ev = "near" if near and not self.doomed else "bounce"
             if not self.doomed and 2 * self.r >= self.gap:
                 self.doomed = True
@@ -134,8 +149,6 @@ class _Sim:
                 self.x = CX + nx * (Rin - self.r - 0.5)
                 self.y = CY + ny * (Rin - self.r - 0.5)
                 return "stuck"
-        self.x = CX + nx * (Rin - self.r - 0.5)
-        self.y = CY + ny * (Rin - self.r - 0.5)
         return None
 
 
@@ -260,6 +273,14 @@ class GiantEscape(Mechanic):
             sim.vx = sim.vy = 0.0
             sim.g = 0.0
         return bool(res)
+
+    def check(self, t):
+        sim = self.sim
+        if self.result is not None or sim.c >= sim.n:
+            return
+        for c in range(sim.c, sim.n):
+            self.sanity.worst("wall_clip_px", ring_overlap(sim.x, sim.y, sim.r, CX, CY, sim.R[c], LW,
+                                                           sim.gap_angle(c, t), sim.h[c], cap_r=CAPR))
 
     def _shatter(self, i):
         if not self.render:
