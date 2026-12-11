@@ -115,3 +115,14 @@ def test_instagram_rows_count_toward_the_score(tmp_path):
     no_ig, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb2"), now, dry_run=True)
     lift = lambda g: g["giant_ball_escape / stuck"]["lift"]  # noqa: E731
     assert lift(f["by_category"]) > lift(no_ig["by_category"])
+
+
+def test_file_key_beats_publish_time(tmp_path):
+    shorts = tmp_path / "shorts"
+    (shorts / "2026-12-12").mkdir(parents=True)
+    (shorts / "2026-12-12" / "schedule.json").write_text(json.dumps([
+        {"slot_utc": "2026-12-12T06:00:00Z", "file": "a-split_shape.mp4", "mechanic": "split_shape", "title": "A", "duration_s": 26},
+        {"slot_utc": "2026-12-12T12:00:00Z", "file": "b-ring_tunnel.mp4", "mechanic": "ring_tunnel", "title": "B", "duration_s": 30}]))
+    posts = feedback.rows({"rows": [{"published": "2026-12-12T06:01:00Z", "text": "swapped song", "views": 10,
+                                     "file": "2026-12-12/b-ring_tunnel.mp4"}]}, feedback.YT_FIELDS)
+    assert list(feedback.match(posts, feedback.catalog(str(shorts)), "title")) == ["b-ring_tunnel"]
