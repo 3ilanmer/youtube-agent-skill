@@ -257,3 +257,24 @@ def test_song_share_makes_guess_the_song_videos():
         history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
     assert factory.song_share({"song": {"share": "x"}}) == 0.0
     assert factory.song_share({}) == 0.0
+
+
+def test_forced_song_uses_a_carol_in_december():
+    rng = np.random.default_rng(3)
+    history = []
+    for _ in range(10):
+        c = factory.sample_concept(rng, history, RULES, month=12, song=True)
+        assert c["mechanic"] in factory.MELODY_OK and c["template"] == factory.SONG_TEMPLATE
+        assert c["music"]["melody"] in factory.WINTER_MELODIES
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+    c = factory.sample_concept(rng, [], RULES, force="giant_ball", month=12, song=True)
+    assert c["music"]["melody"] and c["template"] == factory.SONG_TEMPLATE
+    with pytest.raises(ValueError):
+        factory.sample_concept(rng, [], RULES, force="saw_cut", month=12, song=True)
+
+
+def test_melodies_are_playable_midi():
+    from engine import MELODIES
+    for name, notes in MELODIES.items():
+        assert len(notes) >= 25, name
+        assert all(48 <= n <= 84 for n in notes), name
