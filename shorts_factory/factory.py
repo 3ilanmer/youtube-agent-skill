@@ -193,13 +193,15 @@ def song_share(rules):
         return 0.0
 
 
-def sample_concept(rng, history, rules, force=None, month=None):
+def sample_concept(rng, history, rules, force=None, month=None, song=False):
     used = {h["signature"] for h in history}
     recent_titles = {h.get("title", "").split(" #")[0] for h in history[-12:]}
     month = month or dt.datetime.now(dt.timezone.utc).month
     seasonal = month == 12 and "december" in str(rules.get("seasonal", "")).lower()
     share = song_share(rules)
-    want_song = bool(share) and not force and rng.random() < share
+    want_song = song or (bool(share) and not force and rng.random() < share)
+    if song and force and force not in MELODY_OK:
+        raise ValueError(f"--song needs a melody mechanic {sorted(MELODY_OK)}, not {force}")
     for _ in range(800):
         if force:
             mech = force
@@ -213,7 +215,7 @@ def sample_concept(rng, history, rules, force=None, month=None):
             wt = np.array([w[k] for k in names])
             mech = names[rng.choice(len(names), p=wt / wt.sum())]
         variant, window = pick_length(rng, rules)
-        winter = seasonal and rng.random() < 0.6
+        winter = seasonal and (song or rng.random() < 0.6)  # forced song batches in December: carols
         pal = str(rng.choice(list(WINTER_PALETTES if winter else PALETTES)))
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
                  "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
@@ -434,8 +436,8 @@ def make(concept, seed, rng):
     return None, seed
 
 
-def produce(out_dir, rng, history, rules, force=None):
-    concept = sample_concept(rng, history, rules, force)
+def produce(out_dir, rng, history, rules, force=None, song=False):
+    concept = sample_concept(rng, history, rules, force, song=song)
     seed = int(rng.integers(1 << 31))
     mech, seed = make(concept, seed, rng)
     if mech is None:
@@ -483,13 +485,14 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--mechanic", default=None, help="force one mechanic")
+    ap.add_argument("--song", action="store_true", help="force a 'Guess the song' video (melody mechanic)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rules = load_rules()
     rng = np.random.default_rng(a.seed)
     made = 0
     while made < a.count:
-        if produce(a.out, rng, load_log(), rules, a.mechanic):
+        if produce(a.out, rng, load_log(), rules, a.mechanic, a.song):
             made += 1
 
 
