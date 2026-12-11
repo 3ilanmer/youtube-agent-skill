@@ -203,7 +203,9 @@ def glow_circle(cr, x, y, r, rgb, alpha=1.0, glow=True):
     cr.fill()
 
 
-def text(cr, s, x, y, size, rgb=(1, 1, 1), alpha=1.0, anchor="center", shadow=True):
+def text(cr, s, x, y, size, rgb=(1, 1, 1), alpha=1.0, anchor="center", shadow=True, outline=0.0):
+    """outline > 0 strokes a black edge of that width under the letters, so the text stays
+    readable over anything drawn behind it."""
     cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(size)
     ext = cr.text_extents(s)
@@ -216,12 +218,20 @@ def text(cr, s, x, y, size, rgb=(1, 1, 1), alpha=1.0, anchor="center", shadow=Tr
         cr.set_source_rgba(0, 0, 0, 0.55 * alpha)
         cr.move_to(tx + 4, ty + 5)
         cr.show_text(s)
+    if outline > 0:
+        cr.move_to(tx, ty)
+        cr.text_path(s)
+        cr.set_source_rgba(0, 0, 0, 0.92 * alpha)
+        cr.set_line_width(outline)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.stroke()
     cr.set_source_rgba(*rgb, alpha)
     cr.move_to(tx, ty)
     cr.show_text(s)
 
 
-def wrap_text(cr, s, x, y, size, max_w=940, rgb=(1, 1, 1), alpha=1.0):
+def wrap_lines(cr, s, size, max_w=940):
+    """Split s into lines no wider than max_w at this size; two lines are balanced."""
     cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(size)
     words, lines, cur = s.split(), [], ""
@@ -235,19 +245,38 @@ def wrap_text(cr, s, x, y, size, max_w=940, rgb=(1, 1, 1), alpha=1.0):
     if cur:
         lines.append(cur)
     if len(lines) == 2:
-        # balance two lines so a single word is never left alone on the second
-        best = None
-        for k in range(1, len(words)):
-            a, b = " ".join(words[:k]), " ".join(words[k:])
-            wmax = max(cr.text_extents(a).x_advance, cr.text_extents(b).x_advance)
-            if wmax <= max_w and (best is None or wmax < best[0]):
-                best = (wmax, [a, b])
+        # balance two lines so a single word is never left alone on the second, and never end
+        # the first line on a number that belongs to the next word ("5 MARBLES, 1 / WINNER")
+        # a break after a sentence or clause ("WHICH COLOR SURVIVES? / PICK ONE") wins over the
+        # most even split when it is at most 30% wider
+        best = best_stop = None
+        for numbers_ok in (False, True):
+            for k in range(1, len(words)):
+                if not numbers_ok and words[k - 1].strip(",.?!:").isdigit():
+                    continue
+                a, b = " ".join(words[:k]), " ".join(words[k:])
+                wmax = max(cr.text_extents(a).x_advance, cr.text_extents(b).x_advance)
+                if wmax > max_w:
+                    continue
+                if best is None or wmax < best[0]:
+                    best = (wmax, [a, b])
+                if words[k - 1][-1] in ",.?!:" and (best_stop is None or wmax < best_stop[0]):
+                    best_stop = (wmax, [a, b])
+            if best:
+                break
+        if best_stop and best_stop[0] <= 1.3 * best[0]:
+            best = best_stop
         if best:
             lines = best[1]
+    return lines
+
+
+def wrap_text(cr, s, x, y, size, max_w=940, rgb=(1, 1, 1), alpha=1.0, outline=0.0):
+    lines = wrap_lines(cr, s, size, max_w)
     lh = size * 1.18
     y0 = y - lh * (len(lines) - 1) / 2
     for i, ln in enumerate(lines):
-        text(cr, ln, x, y0 + i * lh, size, rgb, alpha)
+        text(cr, ln, x, y0 + i * lh, size, rgb, alpha, outline=outline)
 
 
 _SNOW = np.random.default_rng(7).random((110, 5))

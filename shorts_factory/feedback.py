@@ -20,7 +20,7 @@ What it does:
   * moves mechanics_priority weights by lift ** (n / (n + PRIOR_N)), at most +-MAX_STEP per run, only
     for categories with at least MIN_N mature videos; paused categories (weight 0) stay paused and
     active ones never drop below FLOOR, so every mechanic keeps getting tested;
-  * moves length.mix the same way (12-20s share kept within 15-60%);
+  * moves length.mix the same way (12-20s share kept within length.short_share_bounds, default 15-60%);
   * flags the first clear winner (score >= WIN_SCORE and >= WIN_VIEWS views) as a paid-promotion
     candidate, once. Nothing is spent or published.
 
@@ -264,7 +264,8 @@ def update_rules(rules, by_cat, by_band):
     if a and b and a["n"] >= MIN_N and b["n"] >= MIN_N:
         rel = step(a["lift"] / b["lift"], min(a["n"], b["n"]))
         old = float(mix.get("12-20s", 0.3))
-        short = round(min(0.6, max(0.15, old * rel)), 2)
+        lo_b, hi_b = rules["length"].get("short_share_bounds", [0.15, 0.6])
+        short = round(min(hi_b, max(lo_b, old * rel)), 2)
         if abs(short - old) >= 0.01:
             changes.append({"what": "length 12-20s share", "from": old, "to": short})
             mix["12-20s"], mix["25-35s"] = short, round(1 - short, 2)
