@@ -48,6 +48,30 @@ register it in `MECHANICS`. To be sampled it also needs:
 - `tune_knob = (param, min, max)`: the parameter that speeds the run up when raised. The tuner moves it
   until the payoff lands inside `window`.
 - `title_templates`: titles with at most 8 words and one emoji; `{N}` is filled in.
+- `check(t)` (optional but expected): record glitch metrics with `self.sanity.worst(...)` /
+  `self.sanity.sustained(...)` (keys from `qc.PHYSICS_LIMITS`). Use the helpers in `physics.py`
+  (`collide_discs` for ball-vs-ball, `ring_contact` for a ring with a gap) instead of hand-rolled
+  reflections, so every mechanic has the same honest contacts.
+
+## Physics and the quality gate
+
+`physics.py` holds the shared contacts:
+
+- **ball vs ball** (`collide_discs`): grid broadphase, impulses weighted by mass (r^2) plus positional
+  correction. split_shape and saw_cut balls no longer pass through each other.
+- **ring with a gap** (`ring_contact`): the solid part is a band, and the two gap ends are round posts that
+  move with the spinning ring. A ball that does not fit hits the posts; a ball that fits slips out. This
+  replaced "bounce off the full circle unless the ball fits", which made balls bounce off empty air in the
+  gap and let a spinning ring slide through a ball (giant_ball, giant_escape, core_dive, core_race).
+
+`factory.run()` draws each frame at the time of its last physics substep (a spinning ring is never drawn
+behind the ball) and calls `mech.check()` every frame.
+
+`qc.py` runs on every render before it is kept. It rejects a wrong format (size, 60 fps, streams,
+length, dropped frames), bad audio levels, an empty first second, a frozen picture during the action,
+single-frame flicker, a payoff shown for under 1.5 s, a black last frame, and any physics counter over
+its limit (balls inside each other, outside their wall, inside a ring). A rejected render is deleted
+and another one is made. Check finished videos by hand with `python3 shorts_factory/qc.py *.mp4`.
 
 ## Plug-in mechanics (`extra/`)
 

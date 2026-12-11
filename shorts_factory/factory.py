@@ -25,8 +25,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cairo  # noqa: E402
+import qc  # noqa: E402
 from engine import (ALL_PALETTES, CX, FPS, INSTRUMENTS, MELODIES, PALETTES, SCALES,  # noqa: E402
-                    WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, draw_snow, render_audio,
+                    WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, background_surface, draw_snow,
+                    render_audio,
                     text, wrap_text)
 from mechanics import MECHANICS  # noqa: E402
 import extra  # noqa: E402,F401  (registers the plug-in mechanics in extra/ into MECHANICS)
@@ -250,18 +252,22 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
             want = str(rng.choice(["escaped", "stuck"]))
             # an escape needs to stay unlikely for a while, so it starts close to the gap size
             p = {"gap_deg": float(rng.uniform(50, 80)),
-                 "fit0": float(rng.uniform(0.84, 0.92) if want == "escaped" else rng.uniform(0.72, 0.85)),
+                 # the gap edges are real posts that guide a fitting ball out, so an escape run
+                 # starts with only a few px to spare (it squeezes out late instead of at once)
+                 "fit0": float(rng.uniform(0.955, 0.975) if want == "escaped" else rng.uniform(0.975, 0.99)),
                  "dr": 1.5, "gravity": float(rng.uniform(900, 1500)),
                  "vmin": float(rng.uniform(900, 1200)), "spin": float(rng.uniform(0.5, 1.4) * rng.choice([-1, 1])),
                  "want": want}
-            if want == "escaped":  # reach "too big" only around the end of the window (~3 bounces/s)
-                limit = 430.0 * math.sin(math.radians(p["gap_deg"] / 2))
-                p["dr"] = (1 - p["fit0"]) * limit / (3.0 * window[1])
+            limit = 436.0 * math.sin(math.radians(p["gap_deg"] / 2)) - 11.0
+            if want == "escaped":  # reach "too big" only well after the window (~3 bounces/s)
+                p["dr"] = (1 - p["fit0"]) * limit / (3.0 * (window[1] + 15.0))
+            else:  # reach "too big" in the middle of the window; the tuner fine-tunes it
+                p["dr"] = (1 - p["fit0"]) * limit / (3.0 * (window[0] + window[1]) / 2)
             key = (round(p["gap_deg"], -1), round(p["fit0"], 1), p["want"])
         elif mech == "saw_cut":
-            p = {"target": int(rng.choice([64, 100, 128] if short else [256, 300, 500, 1000])),
+            p = {"target": int(rng.choice([64, 100, 128] if short else [256, 300, 400, 500])),
                  "saw_r": float(rng.uniform(75, 105)), "saw_spin": float(rng.uniform(4, 9) * rng.choice([-1, 1])),
-                 "gravity": float(rng.uniform(900, 1500)), "cut_p": 1.5}
+                 "gravity": float(rng.uniform(850, 1100)), "cut_p": 1.5}
             N = p["target"]
             key = (p["target"], round(p["saw_r"], -1))
         elif mech == "color_war":
@@ -337,7 +343,7 @@ def description(hook, concept):
 
 # --------------------------------------------------------------------- run
 
-def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False):
+def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False, check=False):
     sub = mech.substeps
     dt_ = 1.0 / (FPS * sub)
     frame, finished = 0, False
@@ -353,9 +359,14 @@ def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False):
                 mech.step(dt_, t0 + s * dt_)
                 if hasattr(mech, "after"):
                     mech.after(dt_)
+        # draw at the time of the last substep: that is the moment the positions belong to, so a
+        # spinning ring is never drawn a few substeps behind the ball that bounced off it
+        td = t0 + (sub - 1) * dt_
+        if writer is not None or check:
+            mech.check(td)  # physics sanity counters (qc rejects a render that crossed a limit)
         if writer is not None:
             mech.parts.step(1 / FPS)
-            draw_frame(writer, mech, t0, hook, bg, snow)
+            draw_frame(writer, mech, td, hook, bg, snow)
         frame += 1
         if finished and t0 - mech.done_t >= mech.finale_len:
             return mech.done_t, t0
@@ -365,10 +376,7 @@ def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False):
 
 def draw_frame(writer, mech, t, hook, bg, snow=False):
     cr = writer.ctx()
-    grad = cairo.RadialGradient(CX, 1000, 100, CX, 1000, 1300)
-    grad.add_color_stop_rgb(0, *(min(1, c * 2.2 + 0.02) for c in bg))
-    grad.add_color_stop_rgb(1, *bg)
-    cr.set_source(grad)
+    cr.set_source_surface(background_surface(bg), 0, 0)
     cr.paint()
     if snow:
         draw_snow(cr, t)
@@ -385,7 +393,7 @@ def draw_frame(writer, mech, t, hook, bg, snow=False):
 
 
 TUNE = {"ring_tunnel": ("gap_deg", 12, 175), "split_shape": ("split_p", 0.05, 80.0),
-        "giant_ball": ("dr", 0.15, 25.0), "saw_cut": ("cut_p", 0.05, 80.0), "grow_ball": ("dr", 0.3, 30),
+        "giant_ball": ("dr", 0.01, 25.0), "saw_cut": ("cut_p", 0.05, 80.0), "grow_ball": ("dr", 0.3, 30),
         "split_overflow": ("split_p", 0.05, 40.0), "ring_escape": ("gap_deg", 8, 120)}
 
 
@@ -410,12 +418,23 @@ def make(concept, seed, rng):
     want = params.get("want")  # giant_ball: pick the ending up front so both endings happen
     if want == "escaped":
         # escapes are luck, not tuning: keep the settings, throw again until one lands in the window
+        early = late = 0
         for attempt in range(160):
             m = build(seed)
             m.render = False
             done, _ = run(m, hi + 4)
             if done is not None and lo <= done <= hi and m.outcome == "escaped":
                 return build(seed), seed
+            if done is not None and done < lo and m.outcome == "escaped":
+                early += 1
+            else:
+                late += 1
+            if mech_name == "giant_ball" and attempt % 20 == 19:
+                # slips out too soon -> less room to spare; never makes it -> a little more room
+                f = params["fit0"]
+                params["fit0"] = f + (1 - f) * 0.3 if early > late else f - (1 - f) * 0.3
+                params["dr"] *= (1 - params["fit0"]) / (1 - f)
+                early = late = 0
             seed = int(rng.integers(1 << 31))
         return None, seed
     for attempt in range(60):
@@ -460,6 +479,13 @@ def produce(out_dir, rng, history, rules, force=None, song=False):
     render_audio(mech.events, end_t + 1 / FPS, Synth(concept["music"]["instrument"]), wav)
     writer.close(wav)
     os.remove(wav)
+    physics = mech.sanity.as_dict()
+    hard_max = float(rules.get("length", {}).get("hard_max_s", qc.HARD_MAX_S))
+    problems = qc.check_video(path, {"payoff_at_s": done}, physics, max_s=hard_max)
+    if problems:  # never ship a glitchy render: drop it, the caller renders another
+        os.remove(path)
+        print(f"qc reject {vid}: " + "; ".join(problems), flush=True)
+        return None
     meta = {
         "id": vid, "created_utc": stamp, "mechanic": concept["mechanic"], "signature": concept["signature"],
         "seed": seed, "variant": concept["variant"], "winter": concept["winter"],
@@ -469,6 +495,7 @@ def produce(out_dir, rng, history, rules, force=None, song=False):
         "duration_s": round(end_t, 2), "payoff_at_s": round(done, 2) if done else None,
         "outcome": mech.outcome, "thumbnail_frame_s": 1.0, "file": os.path.basename(path),
         "render_seconds": round(time.time() - t_start, 1),
+        "physics": physics, "qc": "pass",
     }
     with open(os.path.join(out_dir, vid + ".json"), "w") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
@@ -490,8 +517,11 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     rules = load_rules()
     rng = np.random.default_rng(a.seed)
-    made = 0
+    made = tries = 0
     while made < a.count:
+        tries += 1
+        if tries > 4 * a.count + 4:
+            sys.exit(f"gave up: only {made}/{a.count} renders passed tuning and qc")
         if produce(a.out, rng, load_log(), rules, a.mechanic, a.song):
             made += 1
 
