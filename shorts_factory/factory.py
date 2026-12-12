@@ -29,7 +29,7 @@ import qc  # noqa: E402
 from engine import (ALL_PALETTES, CX, FPS, INSTRUMENTS, MELODIES, PALETTES, SCALES,  # noqa: E402
                     WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, background_surface, draw_snow,
                     render_audio,
-                    text, wrap_text)
+                    text, wrap_lines, wrap_text)
 from mechanics import MECHANICS  # noqa: E402
 import extra  # noqa: E402,F401  (registers the plug-in mechanics in extra/ into MECHANICS)
 from shapes import SHAPES  # noqa: E402
@@ -42,8 +42,8 @@ BRAND = "Orbit Bliss"
 HANDLE = "@orbitbliss"
 
 DEFAULT_RULES = {
-    "length": {"target_s": [25, 35], "hard_max_s": 40, "allowed_short_variant_s": [12, 20],
-               "mix": {"25-35s": 0.7, "12-20s": 0.3}},
+    "length": {"target_s": [25, 35], "hard_max_s": 40, "allowed_short_variant_s": [15, 20],
+               "mix": {"25-35s": 0.3, "12-20s": 0.7}},
     "title": {"max_words_excl_hashtags": 8, "emoji": 1,
               "hashtags": {"count": [2, 3],
                            "pool": ["#satisfying", "#oddlysatisfying", "#physics", "#simulation", "#shorts"]},
@@ -324,8 +324,11 @@ def make_title(concept, rules, rng, mech_obj=None):
 
 
 def on_screen_hook(title):
-    """The title without emoji, hashtags or brackets, for the text on the video."""
-    core = EMOJI_RE.sub("", title.split(" #")[0])
+    """The title without emoji, hashtags or brackets, for the text on the video. An emoji between
+    two sentences ("Guess the song 🎵 One note per bounce") becomes a full stop."""
+    core = title.split(" #")[0]
+    core = re.sub(rf"(\w)\s*(?:{EMOJI_RE.pattern})+\s+(?=[A-Z])", r"\1. ", core)
+    core = EMOJI_RE.sub("", core)
     core = re.sub(r"\s*\(.*?\)", "", core)
     return re.sub(r"\s+", " ", core).strip()
 
@@ -374,18 +377,76 @@ def run(mech, tmax, writer=None, hook="", bg=(0, 0, 0), snow=False, check=False)
             return None, t0
 
 
+# The first second decides whether a viewer stays (TikTok: 75% of viewers left within 2 s).
+# Frame 0 opens on a close-up of the action that pulls back to the full view, the question pops
+# in already readable, and an impact sound starts with the picture.
+INTRO_S = 1.0          # the camera settles on the full view after this long
+INTRO_ZOOM = 1.3       # close-up scale at frame 0
+INTRO_ANCHOR_Y = 520   # zoom anchored at the top of the play area, so it never runs into the HUD
+HOOK_Y, HOOK_MAX_W = 250, 920
+HOOK_ONE_LINE = (76, 72, 68, 64, 60)  # a question that fits on one line is shown big
+HOOK_TWO_LINES = (60, 56, 52)          # two lines stay as small as before: counters sit right below
+HOOK_POP_S, HOOK_POP = 0.3, 0.12       # pops in from 12% larger, readable from frame 0
+
+
+def intro_zoom(t):
+    """Camera scale for the opening: INTRO_ZOOM at frame 0, easing out to 1.0 by INTRO_S."""
+    if t >= INTRO_S:
+        return 1.0
+    return 1.0 + (INTRO_ZOOM - 1.0) * (1.0 - t / INTRO_S) ** 2
+
+
+def hook_layout(cr, hook, t):
+    """(size, lines, pop, anchor_y) for the on-screen question at time t. The pop grows the text
+    upwards from its last line, so it never runs into the counters below it."""
+    s = hook.upper()
+    for size in HOOK_ONE_LINE:
+        lines = wrap_lines(cr, s, size, HOOK_MAX_W)
+        if len(lines) == 1:
+            break
+    else:
+        for size in HOOK_TWO_LINES:
+            lines = wrap_lines(cr, s, size, HOOK_MAX_W)
+            if len(lines) <= 2:
+                break
+    pop = 1.0 + HOOK_POP * max(0.0, 1.0 - t / HOOK_POP_S) ** 2
+    anchor_y = HOOK_Y + size * 1.18 * (len(lines) - 1) / 2 + size * 0.4
+    return size, lines, pop, anchor_y
+
+
+def draw_hook(cr, hook, t):
+    size, lines, pop, anchor_y = hook_layout(cr, hook, t)
+    cr.save()
+    cr.translate(CX, anchor_y)
+    cr.scale(pop, pop)
+    cr.translate(-CX, -anchor_y)
+    lh = size * 1.18
+    y0 = HOOK_Y - lh * (len(lines) - 1) / 2
+    for i, ln in enumerate(lines):
+        text(cr, ln, CX, y0 + i * lh, size, outline=size * 0.16)
+    cr.restore()
+
+
 def draw_frame(writer, mech, t, hook, bg, snow=False):
     cr = writer.ctx()
     cr.set_source_surface(background_surface(bg), 0, 0)
     cr.paint()
     if snow:
         draw_snow(cr, t)
+    z = intro_zoom(t) if getattr(mech, "intro_zoom", True) else 1.0
+    if z != 1.0:
+        cr.save()
+        cr.translate(CX, INTRO_ANCHOR_Y)
+        cr.scale(z, z)
+        cr.translate(-CX, -INTRO_ANCHOR_Y)
     mech.draw(cr, t)
     mech.parts.draw(cr)
+    if z != 1.0:
+        cr.restore()
     mech.hud(cr, t)
     finale = mech.done_t is not None and t >= mech.done_t
     if not (finale and mech.hide_hook_in_finale):
-        wrap_text(cr, hook.upper(), CX, 250, 60 if len(hook) < 28 else 52)
+        draw_hook(cr, hook, t)
     text(cr, HANDLE, CX, 1625, 30, (1, 1, 1), 0.45, shadow=False)
     if finale:
         mech.finale_draw(cr, t)
@@ -476,6 +537,7 @@ def produce(out_dir, rng, history, rules, force=None, song=False):
     pal = ALL_PALETTES[concept["palette"]]
     done, end_t = run(mech, concept["window"][1] + 8, writer, hook, pal["bg"], snow=concept["winter"])
     wav = path + ".wav"
+    mech.events.append((0.0, 60.0, 0.6, "boom"))  # sound from the very first frame
     render_audio(mech.events, end_t + 1 / FPS, Synth(concept["music"]["instrument"]), wav)
     writer.close(wav)
     os.remove(wav)

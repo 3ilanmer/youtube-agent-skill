@@ -115,3 +115,17 @@ def test_instagram_rows_count_toward_the_score(tmp_path):
     no_ig, _ = feedback.run(yt, tt, str(shorts), str(rules), str(tmp_path / "fb2"), now, dry_run=True)
     lift = lambda g: g["giant_ball_escape / stuck"]["lift"]  # noqa: E731
     assert lift(f["by_category"]) > lift(no_ig["by_category"])
+
+
+def test_short_share_stays_inside_the_rule_bounds():
+    rules = json.loads(json.dumps(RULES))
+    rules["length"].update({"mix": {"25-35s": 0.3, "12-20s": 0.7}, "short_share_bounds": [0.5, 0.85]})
+    n = feedback.MIN_N * 5
+    worse = {"12-20s": {"n": n, "lift": 0.2}, "25-35s": {"n": n, "lift": 2.0}}
+    for _ in range(12):
+        feedback.update_rules(rules, {}, worse)
+    assert rules["length"]["mix"]["12-20s"] == 0.5   # Enes wants short versions first: never below half
+    better = {"12-20s": {"n": n, "lift": 3.0}, "25-35s": {"n": n, "lift": 0.5}}
+    for _ in range(12):
+        feedback.update_rules(rules, {}, better)
+    assert rules["length"]["mix"]["12-20s"] == 0.85

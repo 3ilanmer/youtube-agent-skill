@@ -93,6 +93,20 @@ Each module in `extra/` declares `NAME`, `CLASS`, `CATEGORY`, `TITLES`, `TUNE`, 
 optionally `adjust(p, rng, window, short, winter)`; `extra/__init__.py` turns that into the contract
 above and registers it in `MECHANICS`.
 
+## The first two seconds
+
+TikTok Promote data on our saw video (Dec 11): 75% of viewers left within 2 s, 7% stayed to 6 s,
+nobody finished, but those who stayed liked it more than average. So every render now:
+
+- opens on a 1.3x close-up of the action that pulls back to the full view within 1 s
+  (`INTRO_ZOOM`, anchored at the top of the play area so it never runs into the counters),
+- shows the question from frame 0, bigger and outlined (one line at up to 76 px when it fits,
+  two lines at 52-60 px otherwise), popping in from 12% larger,
+- plays an impact sound at frame 0.
+
+Length follows `length` in the rules: 70% of videos are 15-20 s (`allowed_short_variant_s`,
+`mix["12-20s"]`), and the daily feedback run moves that share only within `short_share_bounds`.
+
 ## How it avoids repeats
 
 Each concept is a signature of mechanic, palette, instrument, scale and the main parameters.
