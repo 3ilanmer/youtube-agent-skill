@@ -61,10 +61,53 @@ def test_length_windows_follow_rules():
         total_hi = hi + 2.6
         assert total_hi <= RULES["length"]["hard_max_s"]
         if variant == "main":
-            assert (lo + 2.0, total_hi) == (25, 35)
+            assert (lo + 2.0, total_hi) == tuple(RULES["length"]["target_s"])
         else:
-            assert (lo + 2.0, total_hi) == (12, 20)
-    assert 0.2 < seen["short"] / 400 < 0.4
+            assert (lo + 2.0, total_hi) == tuple(RULES["length"]["allowed_short_variant_s"])
+    share = RULES["length"]["mix"]["12-20s"]
+    assert share - 0.1 < seen["short"] / 400 < share + 0.1
+
+
+def test_short_versions_lead_and_last_15_to_20_seconds():
+    assert RULES["length"]["mix"]["12-20s"] >= 0.6
+    assert RULES["length"]["allowed_short_variant_s"] == [15, 20]
+
+
+def test_opening_starts_close_and_settles_within_a_second():
+    z = [factory.intro_zoom(i / 60) for i in range(90)]
+    assert z[0] == pytest.approx(factory.INTRO_ZOOM) and z[0] > 1.2
+    assert all(a >= b for a, b in zip(z, z[1:]))  # only ever pulls back
+    assert z[60] == 1.0 and z[-1] == 1.0
+
+
+def test_question_is_big_readable_and_clear_of_the_counters():
+    import cairo
+    import engine
+
+    cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1080, 1920))
+    hooks = set()
+    for mech in sorted(factory.MECHANICS):
+        if mech in ("grow_ball", "pendulum_wave", "split_overflow", "ring_escape"):
+            continue  # paused or legacy: never sampled
+        rng = np.random.default_rng(len(mech))
+        for _ in range(12):
+            c = factory.sample_concept(rng, [], RULES, force=mech, month=12)
+            hooks.add(factory.make_title(c, RULES, rng, None)[3])
+    hooks.add(factory.on_screen_hook(factory.SONG_TEMPLATE))
+    assert len(hooks) > 20
+    for hook in hooks:
+        for t in (0.0, 0.15, 1.0):
+            size, lines, pop, anchor_y = factory.hook_layout(cr, hook, t)
+            assert len(lines) <= 2, hook
+            assert size >= (60 if len(lines) == 1 else 52), hook
+            cr.select_font_face(engine.FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(size)
+            widest = max(cr.text_extents(ln).x_advance for ln in lines)
+            assert widest * pop <= 1060, (hook, t)  # never wider than the frame, even mid-pop
+            lh = size * 1.18
+            bottom = factory.HOOK_Y + lh * (len(lines) - 1) / 2 + size * 0.75
+            assert bottom <= 336, (hook, size)       # no lower than the old two-line layout: counters sit below
+    assert factory.on_screen_hook("Guess the song 🎵 One note per bounce") == "Guess the song. One note per bounce"
 
 
 def test_paused_mechanic_is_never_picked_and_no_signature_repeats():
@@ -260,17 +303,20 @@ def test_song_share_makes_guess_the_song_videos():
 
 
 def test_forced_song_uses_a_carol_in_december():
+    # the live rules name December in "seasonal"; the defaults leave it empty, which made this
+    # test pass only while the random draws happened to land on carols
+    rules = dict(RULES, seasonal="December: Christmas/winter skins")
     rng = np.random.default_rng(3)
     history = []
     for _ in range(10):
-        c = factory.sample_concept(rng, history, RULES, month=12, song=True)
+        c = factory.sample_concept(rng, history, rules, month=12, song=True)
         assert c["mechanic"] in factory.MELODY_OK and c["template"] == factory.SONG_TEMPLATE
         assert c["music"]["melody"] in factory.WINTER_MELODIES
         history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
-    c = factory.sample_concept(rng, [], RULES, force="giant_ball", month=12, song=True)
+    c = factory.sample_concept(rng, [], rules, force="giant_ball", month=12, song=True)
     assert c["music"]["melody"] and c["template"] == factory.SONG_TEMPLATE
     with pytest.raises(ValueError):
-        factory.sample_concept(rng, [], RULES, force="saw_cut", month=12, song=True)
+        factory.sample_concept(rng, [], rules, force="saw_cut", month=12, song=True)
 
 
 def test_melodies_are_playable_midi():
