@@ -127,6 +127,7 @@ def test_file_key_beats_publish_time(tmp_path):
                                      "file": "2026-12-12/b-ring_tunnel.mp4"}]}, feedback.YT_FIELDS)
     assert list(feedback.match(posts, feedback.catalog(str(shorts)), "title")) == ["b-ring_tunnel"]
 
+
 def test_short_share_stays_inside_the_rule_bounds():
     rules = json.loads(json.dumps(RULES))
     rules["length"].update({"mix": {"25-35s": 0.3, "12-20s": 0.7}, "short_share_bounds": [0.5, 0.85]})
