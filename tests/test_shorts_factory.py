@@ -118,10 +118,30 @@ def test_paused_mechanic_is_never_picked_and_no_signature_repeats():
         assert c["signature"] not in {h["signature"] for h in history}
         if history:
             assert c["mechanic"] != history[-1]["mechanic"]
+            assert factory.category(c["mechanic"]) != factory.category(history[-1]["mechanic"])
         history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
         mechs[c["mechanic"]] += 1
     assert mechs["pendulum_wave"] == 0
     assert mechs["split_shape"] >= mechs["grow_ball"]
+
+
+def test_a_category_sits_out_right_after_it_was_used():
+    w = factory.mech_weights(RULES, [{"mechanic": "giant_escape"}])
+    assert w["giant_escape"] == 0 and w["giant_ball"] == 0
+    assert w["ring_tunnel"] > 0 and w["split_shape"] > 0
+
+
+def test_song_videos_take_turns_between_melody_mechanics():
+    rules = dict(RULES, song={"share": 0.55})  # songs between other videos, as in production
+    rng = np.random.default_rng(4)
+    history, songs = [], []
+    for _ in range(40):
+        c = factory.sample_concept(rng, history, rules, month=12)
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+        if c["template"] == factory.SONG_TEMPLATE:
+            songs.append(c["mechanic"])
+    assert len(songs) >= 12
+    assert all(a != b for a, b in zip(songs, songs[1:])), songs
 
 
 def test_shapes_contain_their_centre():

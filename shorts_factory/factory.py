@@ -180,9 +180,15 @@ def mech_weights(rules, history, today=None):
         for m in boost.get("mechanics", []):
             if m in w:
                 w[m] *= float(boost.get("factor", 1.0))
+    # never two of a kind in a row: the last video's whole research category sits out once, so a
+    # giant_escape never follows a giant_ball (same picture, a ball outgrowing its ring)
     last = history[-1]["mechanic"] if history else None
-    if last in w and sum(v for k, v in w.items() if k != last) > 0:
-        w[last] = 0.0
+    if last in MECHANICS:
+        cat = category(last)
+        same = [k for k in w if k == last or (cat is not None and category(k) == cat)]
+        if sum(v for k, v in w.items() if k not in same) > 0:
+            for k in same:
+                w[k] = 0.0
     return w
 
 
@@ -212,6 +218,11 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
             names = [k for k, v in w.items() if v > 0]
             if want_song and any(k in MELODY_OK for k in names):
                 names = [k for k in names if k in MELODY_OK]
+                # song videos take turns between the melody mechanics
+                last_song = next((h["mechanic"] for h in reversed(history)
+                                  if h.get("title", "").split(" #")[0] == SONG_TEMPLATE), None)
+                if len(names) > 1 and last_song in names:
+                    names.remove(last_song)
             else:
                 want_song = False
             wt = np.array([w[k] for k in names])
