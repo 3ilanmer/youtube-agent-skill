@@ -12,6 +12,7 @@ ready-to-paste title, description and hashtags. Nothing is uploaded anywhere.
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as dt
 import json
 import math
@@ -192,6 +193,29 @@ def mech_weights(rules, history, today=None):
     return w
 
 
+MAX_KIND_A_DAY = 2  # songs share a few melody mechanics; nothing else repeats within a day
+
+
+def kind(mech):
+    """What a viewer sees as the same video: the research category, or the mechanic itself."""
+    return category(mech) or mech
+
+
+def videos_per_day(rules):
+    """Posting slots a day (rules["posting"]["utc_slots"]); next_slot.py falls back to four."""
+    return len((rules.get("posting") or {}).get("utc_slots") or ()) or 4
+
+
+def melody_of(row):
+    """The tune a logged video played. Log rows keep it as the fifth field of the signature
+    (mechanic|palette|instrument|scale|melody|...); rows from before melodies have none."""
+    tune = (row.get("music") or {}).get("melody")
+    if tune:
+        return tune
+    parts = str(row.get("signature", "")).split("|")
+    return parts[4] if len(parts) > 4 and parts[4] in MELODIES else None
+
+
 def song_share(rules):
     """rules["song"]["share"]: the share of videos made as 'Guess the song' (one note of a
     public-domain melody per bounce, on a mechanic in MELODY_OK). 0 or absent: left to chance."""
@@ -210,21 +234,33 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
     want_song = song or (bool(share) and not force and rng.random() < share)
     if song and force and force not in MELODY_OK:
         raise ValueError(f"--song needs a melody mechanic {sorted(MELODY_OK)}, not {force}")
+    # "today" is the videos before this one in a day of posting slots
+    earlier = videos_per_day(rules) - 1
+    today = history[-earlier:] if earlier > 0 else []
+    kinds_today = collections.Counter(kind(h["mechanic"]) for h in today if h.get("mechanic") in MECHANICS)
+    tunes_today = {melody_of(h) for h in today} - {None}
     for _ in range(800):
         if force:
             mech = force
         else:
             w = mech_weights(rules, history)
             names = [k for k, v in w.items() if v > 0]
-            if want_song and any(k in MELODY_OK for k in names):
-                names = [k for k in names if k in MELODY_OK]
-                # song videos take turns between the melody mechanics
+            if want_song:
+                # song videos take turns between the melody mechanics and no kind shows up more
+                # than twice a day; with no melody mechanic left this video is not a song
+                melodic = [k for k in names if k in MELODY_OK]
+                roomy = [k for k in melodic if kinds_today[kind(k)] < MAX_KIND_A_DAY]
+                melodic = roomy or (melodic if song else [])  # --song still gets its song
                 last_song = next((h["mechanic"] for h in reversed(history)
                                   if h.get("title", "").split(" #")[0] == SONG_TEMPLATE), None)
-                if len(names) > 1 and last_song in names:
-                    names.remove(last_song)
-            else:
-                want_song = False
+                if len(melodic) > 1 and last_song in melodic:
+                    melodic.remove(last_song)
+                want_song = bool(melodic)
+                names = melodic or names
+            if not want_song:
+                # outside songs a kind runs once a day: what today's earlier videos showed sits
+                # out while anything else is left
+                names = [k for k in names if not kinds_today[kind(k)]] or names
             wt = np.array([w[k] for k in names])
             mech = names[rng.choice(len(names), p=wt / wt.sum())]
         variant, window = pick_length(rng, rules)
@@ -233,7 +269,9 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
                  "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
         if mech in MELODY_OK and (want_song or rng.random() < (0.5 if winter else 0.2)):
-            music["melody"] = str(rng.choice(WINTER_MELODIES if winter else list(MELODIES)))
+            tunes = WINTER_MELODIES if winter else list(MELODIES)
+            # no tune twice in a day
+            music["melody"] = str(rng.choice([t for t in tunes if t not in tunes_today] or tunes))
             music["transpose"] = int(rng.choice([0, 12]))
         short = variant == "short"
         N = None

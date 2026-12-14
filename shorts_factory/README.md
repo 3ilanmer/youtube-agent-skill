@@ -113,6 +113,11 @@ Each concept is a signature of mechanic, palette, instrument, scale and the main
 `log.jsonl` (or `$SHORTS_LOG`) keeps every signature made, and the sampler never reuses one. It also
 never makes the same mechanic twice in a row, favours the least-used mechanic and rotates hooks.
 
+A day is the videos before this one, one per posting slot (`posting.utc_slots`, so five with six
+slots). Within it, a kind (the research category, so `giant_escape` counts as `giant_ball`) shows up
+once outside the song share, a song's melody mechanic at most twice, and no tune plays twice. That
+keeps "Guess the song" at three or four a day, taking turns between `giant_ball` and `ring_tunnel`.
+
 `mechanic_boost` in the rules file (`{"mechanics": [...], "factor": 2.0, "until": "YYYY-MM-DD"}`)
 multiplies some mechanics' weights until that date, so new mechanics get shown before the daily
 feedback run has numbers on them. After the date the research and feedback weights apply alone.

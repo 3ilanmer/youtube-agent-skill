@@ -144,6 +144,69 @@ def test_song_videos_take_turns_between_melody_mechanics():
     assert all(a != b for a, b in zip(songs, songs[1:])), songs
 
 
+SIX_SLOTS = {"utc_slots": ["06:00", "10:00", "12:00", "16:00", "18:30", "21:00"]}
+
+
+def test_outside_the_song_share_a_kind_runs_once_a_day():
+    # six slots a day, so the five videos before this one are "today": outside the song share
+    # none of their kinds comes back (2026-12-15 first got a third giant ball this way)
+    rules = dict(RULES, song={"share": 0}, posting=SIX_SLOTS)
+    today = ["giant_ball", "cut_crush", "orbit_duel", "shape_fill", "marble_race"]
+    history = [{"signature": f"{m}|today", "mechanic": m, "title": "t"} for m in today]
+    seen = {factory.category(m) for m in today}
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        assert factory.category(c["mechanic"]) not in seen, (seed, c["mechanic"])
+
+
+def test_no_tune_plays_twice_in_a_day():
+    rules = dict(RULES, song={"share": 1.0}, posting=SIX_SLOTS, seasonal="December: carols")
+    played = ["jingle_bells", "o_christmas_tree", "silent_night"]
+    history = [{"signature": f"{m}|xmas|bell|major|{tune}|short|60|1.0|stuck", "mechanic": m,
+                "title": factory.SONG_TEMPLATE}
+               for m, tune in zip(["giant_ball", "ring_tunnel", "giant_ball"], played)]
+    history.append({"signature": "cut_crush|today", "mechanic": "cut_crush", "title": "t"})
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        assert c["music"]["melody"] not in played, (seed, c["music"]["melody"])
+
+
+def test_a_song_skips_a_kind_already_shown_twice_today():
+    # 2026-12-15 first came out giant ball, cut, giant ball, fill, giant ball
+    rules = dict(RULES, song={"share": 1.0}, posting=SIX_SLOTS, seasonal="December: carols")
+    today = [("giant_ball", True), ("cut_crush", False), ("giant_ball", True),
+             ("shape_fill", False), ("ring_tunnel", True)]
+    history = [{"signature": f"{m}|today{i}", "mechanic": m,
+                "title": factory.SONG_TEMPLATE if is_song else "t"}
+               for i, (m, is_song) in enumerate(today)]
+    seen = {factory.kind(m) for m, _ in today}
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        assert factory.kind(c["mechanic"]) not in seen, (seed, c["mechanic"])
+    # an explicit --song still gets its song
+    c = factory.sample_concept(np.random.default_rng(0), history, rules, month=12, song=True)
+    assert c["template"] == factory.SONG_TEMPLATE and c["mechanic"] in factory.MELODY_OK
+
+
+def test_a_week_of_six_a_day_keeps_every_day_varied():
+    rules = dict(RULES, song={"share": 0.55}, posting=SIX_SLOTS, seasonal="December: carols")
+    rng = np.random.default_rng(11)
+    history, songs = [], 0
+    for _ in range(42):
+        c = factory.sample_concept(rng, history, rules, month=12)
+        before = history[-5:]
+        kinds = collections.Counter(factory.kind(h["mechanic"]) for h in before)
+        if c["template"] != factory.SONG_TEMPLATE:  # songs share their two melody mechanics
+            assert kinds[factory.kind(c["mechanic"])] == 0, c["mechanic"]
+        else:
+            songs += 1
+        assert kinds[factory.kind(c["mechanic"])] < 2, (c["mechanic"], before)
+        tune = c["music"]["melody"]
+        assert tune is None or tune not in {factory.melody_of(h) for h in before}, tune
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+    assert songs >= 15  # still three or four songs a day
+
+
 def test_shapes_contain_their_centre():
     for name, s in SHAPES.items():
         A = s["pts"]
