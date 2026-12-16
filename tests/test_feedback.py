@@ -117,6 +117,17 @@ def test_instagram_rows_count_toward_the_score(tmp_path):
     assert lift(f["by_category"]) > lift(no_ig["by_category"])
 
 
+def test_file_key_beats_publish_time(tmp_path):
+    shorts = tmp_path / "shorts"
+    (shorts / "2026-12-12").mkdir(parents=True)
+    (shorts / "2026-12-12" / "schedule.json").write_text(json.dumps([
+        {"slot_utc": "2026-12-12T06:00:00Z", "file": "a-split_shape.mp4", "mechanic": "split_shape", "title": "A", "duration_s": 26},
+        {"slot_utc": "2026-12-12T12:00:00Z", "file": "b-ring_tunnel.mp4", "mechanic": "ring_tunnel", "title": "B", "duration_s": 30}]))
+    posts = feedback.rows({"rows": [{"published": "2026-12-12T06:01:00Z", "text": "swapped song", "views": 10,
+                                     "file": "2026-12-12/b-ring_tunnel.mp4"}]}, feedback.YT_FIELDS)
+    assert list(feedback.match(posts, feedback.catalog(str(shorts)), "title")) == ["b-ring_tunnel"]
+
+
 def test_short_share_stays_inside_the_rule_bounds():
     rules = json.loads(json.dumps(RULES))
     rules["length"].update({"mix": {"25-35s": 0.3, "12-20s": 0.7}, "short_share_bounds": [0.5, 0.85]})
