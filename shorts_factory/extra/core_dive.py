@@ -287,6 +287,7 @@ class CoreDive(Mechanic):
         self.core_pulse = 0.0
         self.setback_t = -9.0
         self.winner = None
+        self.left_at_end = None
         self.finale_y = CY
 
     # ---------------------------------------------------------------- physics
@@ -321,6 +322,7 @@ class CoreDive(Mechanic):
             elif kind == "core":
                 self.winner = bi
                 self.done_t = t
+                self.left_at_end = [0 if i == bi else sim.n - b["c"] for i, b in enumerate(sim.balls)]
                 self.outcome = "reached" if len(sim.balls) == 1 else self.names[bi].lower()
                 if self.render:
                     for _ in range(3):
@@ -444,16 +446,23 @@ class CoreDive(Mechanic):
         cr.arc(CX, CY, CORE * (0.92 + 0.08 * pulse), 0, TAU)
         cr.fill()
 
+    def left(self):
+        """Rings each ball still has to pass, as the counter shows them. They freeze at the finish:
+        in the finale the balls keep moving and can slip back out of a ring, but "CENTER!" stays 0."""
+        if self.left_at_end is not None:
+            return self.left_at_end
+        return [self.sim.n - b["c"] for b in self.sim.balls]
+
     def hud(self, cr, t):
         sim = self.sim
+        left = self.left()
         if len(sim.balls) == 1:
-            left = sim.n - sim.balls[0]["c"]
-            text(cr, f"{left}", CX, 405, 120)
+            text(cr, f"{left[0]}", CX, 405, 120)
             text(cr, "RINGS TO THE CENTER", CX, 475, 34, (0.8, 0.8, 0.85))
         else:
-            order = sorted(range(len(sim.balls)), key=lambda i: -sim.balls[i]["c"])
+            order = sorted(range(len(sim.balls)), key=lambda i: left[i])
             text(cr, "RINGS LEFT", CX, 470, 32, (0.8, 0.8, 0.85))
-            chips(cr, [(f"{self.names[i]} {sim.n - sim.balls[i]['c']}", self.cols[i]) for i in order], 420, 44)
+            chips(cr, [(f"{self.names[i]} {left[i]}", self.cols[i]) for i in order], 420, 44)
         if t - self.setback_t < 0.9 and self.done_t is None:
             a = 1 - (t - self.setback_t) / 0.9
             text(cr, "BACK OUT!", CX, 1540, 46, (1.0, 0.35, 0.35), a)

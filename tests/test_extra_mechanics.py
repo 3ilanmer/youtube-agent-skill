@@ -54,3 +54,48 @@ def test_plugin_tunes_into_the_length_window(name, short):
     done, _ = factory.run(mech, c["window"][1] + 4)
     lo, hi = c["window"]
     assert done is not None and lo <= done <= hi
+
+
+def _after_the_finish(m):
+    """Step a mechanic through its finale like factory.run does; the counters shown each frame."""
+    from engine import FPS
+    sub = m.substeps
+    dt = 1.0 / (FPS * sub)
+    shown, frame = [], 0
+    while frame < FPS * 45:
+        t0 = frame / FPS
+        for s in range(sub):
+            m.step(dt, t0 + s * dt)
+        if m.done_t is not None:
+            shown.append(list(m.left()))
+            if t0 - m.done_t > m.finale_len:
+                break
+        frame += 1
+    return shown
+
+
+def test_center_counter_stays_at_zero_after_the_finish():
+    # 2026-12-17: in the finale the ball slipped back out of the innermost ring and the counter
+    # under "CENTER!" went back to 1 (the run below is the one that was rendered)
+    from engine import ALL_PALETTES, SCALES
+    from extra import core_dive
+    p = {"rings": 5, "target": 5, "balls": 1, "gap": 127.4143243530585, "gravity": 1116.4965059902888,
+         "vmin": 593.9719424993734, "omega": 0.9277575412563095, "alternate": True, "back_out": True,
+         "theme": "xmas", "window": [13.0, 17.4], "aim": [13.8, 17.0]}
+    m = factory.MECHANICS["core_dive"](np.random.default_rng(0), ALL_PALETTES["frost"],
+                                       {"root": 60, "scale": SCALES["major"]}, dict(p))
+    m.sim = core_dive._Sim(p, 715530845)
+    m.render = False
+    shown = _after_the_finish(m)
+    assert shown and all(s == [0] for s in shown), sorted({s[0] for s in shown})
+
+
+def test_race_counters_freeze_at_the_finish():
+    rng = np.random.default_rng(3)
+    c = factory.sample_concept(rng, [], RULES, force="core_race", month=12)
+    m, _ = factory.make(c, 1234, rng)
+    assert m is not None
+    m.render = False
+    shown = _after_the_finish(m)
+    assert shown and all(s == shown[0] for s in shown)
+    assert min(shown[0]) == 0  # the winner is in
