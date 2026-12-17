@@ -118,6 +118,8 @@ A day is the videos before this one, one per posting slot (`posting.utc_slots`, 
 slots). Within it, a kind (the research category, so `giant_escape` counts as `giant_ball`) shows up
 once outside the song share, a song's melody mechanic at most twice, and no tune plays twice. That
 keeps "Guess the song" at three or four a day, taking turns between `giant_ball` and `ring_tunnel`.
+A tune is picked from the half of the remaining tunes heard longest ago, so tomorrow's songs are not
+yesterday's. A mechanic never repeats its palette in a day, and the day's palettes spread out.
 
 `mechanic_boost` in the rules file (`{"mechanics": [...], "factor": 2.0, "until": "YYYY-MM-DD"}`)
 multiplies some mechanics' weights until that date, so new mechanics get shown before the daily

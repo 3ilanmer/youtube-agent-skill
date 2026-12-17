@@ -137,11 +137,19 @@ def test_song_videos_take_turns_between_melody_mechanics():
     history, songs = [], []
     for _ in range(40):
         c = factory.sample_concept(rng, history, rules, month=12)
-        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
         if c["template"] == factory.SONG_TEMPLATE:
+            if songs and songs[-1] == c["mechanic"]:
+                # only when the other melody mechanic has to sit out: it was the video right
+                # before (no two of a kind in a row) or its kind is at the daily limit
+                other = ({"ring_tunnel", "giant_ball"} - {c["mechanic"]}).pop()
+                day = history[-(factory.videos_per_day(rules) - 1):]
+                shown = sum(factory.kind(h["mechanic"]) == factory.kind(other) for h in day)
+                assert factory.kind(history[-1]["mechanic"]) == factory.kind(other) \
+                    or shown >= factory.MAX_KIND_A_DAY, [h["mechanic"] for h in history[-5:]]
             songs.append(c["mechanic"])
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
     assert len(songs) >= 12
-    assert all(a != b for a, b in zip(songs, songs[1:])), songs
+    assert sum(a != b for a, b in zip(songs, songs[1:])) >= 0.75 * (len(songs) - 1), songs
 
 
 SIX_SLOTS = {"utc_slots": ["06:00", "10:00", "12:00", "16:00", "18:30", "21:00"]}
@@ -169,6 +177,40 @@ def test_no_tune_plays_twice_in_a_day():
     for seed in range(60):
         c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
         assert c["music"]["melody"] not in played, (seed, c["music"]["melody"])
+
+
+def test_songs_skip_the_tunes_heard_yesterday():
+    # 2026-12-18 first came out with the same three carols as 2026-12-17
+    rules = dict(RULES, song={"share": 1.0}, posting=SIX_SLOTS, seasonal="December: carols")
+    yesterday = ["jingle_bells", "silent_night", "o_christmas_tree"]
+    history = []
+    for i, tune in enumerate(yesterday):
+        history.append({"signature": f"giant_ball|xmas|bell|major|{tune}|short|60|1.0|stuck",
+                        "mechanic": "giant_ball", "title": factory.SONG_TEMPLATE})
+        history.append({"signature": f"cut_crush|yesterday{i}", "mechanic": "cut_crush", "title": "t"})
+    # today so far: five videos without a tune, so only "yesterday" can keep those carols out
+    for m in ["orbit_duel", "shape_fill", "marble_race", "core_dive", "gear_grind"]:
+        history.append({"signature": f"{m}|today", "mechanic": m, "title": "t"})
+    picked = set()
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        tune = c["music"]["melody"]
+        assert tune not in yesterday, (seed, tune)
+        picked.add(tune)
+    assert len(picked) >= 3, picked  # still a choice, not a fixed rotation
+
+
+def test_a_mechanic_never_repeats_its_palette_in_a_day():
+    # 2026-12-18 first had two gold ring tunnels (13:00 and 00:00), plus a gold marble race
+    rules = dict(RULES, song={"share": 1.0}, posting=SIX_SLOTS, seasonal="December: carols")
+    today = [("gear_grind", "candy_cane"), ("ring_tunnel", "gold_snow"), ("marble_race", "gold_snow"),
+             ("shape_fill", "fire"), ("giant_ball", "frost")]
+    history = [{"signature": f"{m}|{pal}|bell|major|None|short|{i}", "mechanic": m, "title": "t"}
+               for i, (m, pal) in enumerate(today)]
+    for seed in range(40):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12,
+                                   force="ring_tunnel", song=True)
+        assert c["palette"] == "xmas", (seed, c["palette"])  # the one winter palette not shown yet
 
 
 def test_a_song_skips_a_kind_already_shown_twice_today():
@@ -203,6 +245,8 @@ def test_a_week_of_six_a_day_keeps_every_day_varied():
         assert kinds[factory.kind(c["mechanic"])] < 2, (c["mechanic"], before)
         tune = c["music"]["melody"]
         assert tune is None or tune not in {factory.melody_of(h) for h in before}, tune
+        looks = {(h["mechanic"], factory.palette_of(h)) for h in before}
+        assert (c["mechanic"], c["palette"]) not in looks, (c["mechanic"], c["palette"])
         history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
     assert songs >= 15  # still three or four songs a day
 

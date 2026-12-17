@@ -217,6 +217,12 @@ def melody_of(row):
     return parts[4] if len(parts) > 4 and parts[4] in MELODIES else None
 
 
+def palette_of(row):
+    """The palette a logged video used: the second field of its signature."""
+    parts = str(row.get("signature", "")).split("|")
+    return parts[1] if len(parts) > 1 and parts[1] in ALL_PALETTES else None
+
+
 def song_share(rules):
     """rules["song"]["share"]: the share of videos made as 'Guess the song' (one note of a
     public-domain melody per bounce, on a mechanic in MELODY_OK). 0 or absent: left to chance."""
@@ -240,6 +246,13 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
     today = history[-earlier:] if earlier > 0 else []
     kinds_today = collections.Counter(kind(h["mechanic"]) for h in today if h.get("mechanic") in MECHANICS)
     tunes_today = {melody_of(h) for h in today} - {None}
+    pals_today = collections.Counter(palette_of(h) for h in today)
+    looks_today = {(h.get("mechanic"), palette_of(h)) for h in today}
+    heard = {}  # tune -> where it last played in the log, so tunes also take turns across days
+    for i, h in enumerate(history):
+        tune = melody_of(h)
+        if tune:
+            heard[tune] = i
     for _ in range(800):
         if force:
             mech = force
@@ -266,13 +279,19 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
             mech = names[rng.choice(len(names), p=wt / wt.sum())]
         variant, window = pick_length(rng, rules)
         winter = seasonal and (song or rng.random() < 0.6)  # forced song batches in December: carols
-        pal = str(rng.choice(list(WINTER_PALETTES if winter else PALETTES)))
+        # a mechanic never repeats its palette in a day, and the day's palettes spread out
+        pals = list(WINTER_PALETTES if winter else PALETTES)
+        rank = {p: ((mech, p) in looks_today, pals_today[p]) for p in pals}
+        pal = str(rng.choice([p for p in pals if rank[p] == min(rank.values())]))
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
                  "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
         if mech in MELODY_OK and (want_song or rng.random() < (0.5 if winter else 0.2)):
             tunes = WINTER_MELODIES if winter else list(MELODIES)
-            # no tune twice in a day
-            music["melody"] = str(rng.choice([t for t in tunes if t not in tunes_today] or tunes))
+            # no tune twice in a day, and the pick is one of the tunes heard longest ago, so
+            # tomorrow's songs are not yesterday's (shuffled first: unheard tunes tie)
+            fresh = [str(t) for t in rng.permutation([t for t in tunes if t not in tunes_today] or tunes)]
+            fresh.sort(key=lambda t: heard.get(t, -1))
+            music["melody"] = str(rng.choice(fresh[:max(2, len(fresh) // 2)]))
             music["transpose"] = int(rng.choice([0, 12]))
         short = variant == "short"
         N = None
