@@ -42,6 +42,7 @@ ASK = {
     "marble_race": "Which color wins? Comment before the end 👇",
     "core_dive": "Will it reach the center? Comment YES or NO 👇",
     "pendulum_wave": "Comment the second they line up again 👇",
+    "gear_grind": "Guess how many balls it crushes 👇",
 }
 SONG_ASK = "Name the song in the comments 👇"
 SUBJECT = {
@@ -49,7 +50,7 @@ SUBJECT = {
     "core_dive": "#ballescape", "split_shape": "#multiplyingballs", "split_overflow": "#multiplyingballs",
     "saw_cut": "#satisfyingcut", "cut_crush": "#satisfyingcut", "giant_ball": "#bouncingball",
     "grow_ball": "#bouncingball", "color_war": "#colorbattle", "orbit_duel": "#colorbattle",
-    "core_race": "#ballrace", "marble_race": "#marblerace",
+    "core_race": "#ballrace", "marble_race": "#marblerace", "gear_grind": "#multiplyingballs",
 }
 EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
 
