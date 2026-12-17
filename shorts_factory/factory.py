@@ -57,6 +57,7 @@ DEFAULT_RULES = {
         {"mechanic": "spiral_reach_center", "weight": 0.12},
         {"mechanic": "pick_a_side_battle", "weight": 0.10},
         {"mechanic": "marble_race", "weight": 0.08},
+        {"mechanic": "gear_crusher_multiply", "weight": 0.08},
         {"mechanic": "color_war", "weight": 0.06},
         {"mechanic": "grow_ball", "weight": 0.0},
         {"mechanic": "pendulum_wave", "weight": 0.0},
