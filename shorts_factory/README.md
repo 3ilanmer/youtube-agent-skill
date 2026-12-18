@@ -120,6 +120,9 @@ once outside the song share, a song's melody mechanic at most twice, and no tune
 keeps "Guess the song" at three or four a day, taking turns between `giant_ball` and `ring_tunnel`.
 A tune is picked from the half of the remaining tunes heard longest ago, so tomorrow's songs are not
 yesterday's. A mechanic never repeats its palette in a day, and the day's palettes spread out.
+Whether a video is a song is a draw against `song.share`, except that a day stays near its share:
+once the day's earlier videos are a song behind the next one is a song, once they are a song ahead
+it is not. At 0.55 that gives every day of six slots two to four songs.
 
 `mechanic_boost` in the rules file (`{"mechanics": [...], "factor": 2.0, "until": "YYYY-MM-DD"}`)
 multiplies some mechanics' weights until that date, so new mechanics get shown before the daily
