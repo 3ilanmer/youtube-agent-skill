@@ -223,6 +223,25 @@ def palette_of(row):
     return parts[1] if len(parts) > 1 and parts[1] in ALL_PALETTES else None
 
 
+def is_song(row):
+    """Whether a logged video (or a concept's template) is a 'Guess the song'."""
+    return str(row.get("title", "")).split(" #")[0] == SONG_TEMPLATE
+
+
+def song_due(draw, share, today):
+    """Whether this video is a 'Guess the song': the draw against the share decides, except that a
+    day of posting slots stays near share x slots songs. Once the videos before this one in the day
+    are a song behind, this one is a song; once they are a song ahead, it is not. So every day of
+    six slots at a 0.55 share gets two to four songs instead of anywhere from none to six."""
+    had = sum(is_song(h) for h in today)
+    expected = share * len(today)
+    if had <= expected - 1:
+        return True
+    if had >= expected + 1:
+        return False
+    return draw < share
+
+
 def song_share(rules):
     """rules["song"]["share"]: the share of videos made as 'Guess the song' (one note of a
     public-domain melody per bounce, on a mechanic in MELODY_OK). 0 or absent: left to chance."""
@@ -238,12 +257,12 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
     month = month or dt.datetime.now(dt.timezone.utc).month
     seasonal = month == 12 and "december" in str(rules.get("seasonal", "")).lower()
     share = song_share(rules)
-    want_song = song or (bool(share) and not force and rng.random() < share)
     if song and force and force not in MELODY_OK:
         raise ValueError(f"--song needs a melody mechanic {sorted(MELODY_OK)}, not {force}")
     # "today" is the videos before this one in a day of posting slots
     earlier = videos_per_day(rules) - 1
     today = history[-earlier:] if earlier > 0 else []
+    want_song = song or (bool(share) and not force and song_due(rng.random(), share, today))
     kinds_today = collections.Counter(kind(h["mechanic"]) for h in today if h.get("mechanic") in MECHANICS)
     tunes_today = {melody_of(h) for h in today} - {None}
     pals_today = collections.Counter(palette_of(h) for h in today)
@@ -265,8 +284,7 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
                 melodic = [k for k in names if k in MELODY_OK]
                 roomy = [k for k in melodic if kinds_today[kind(k)] < MAX_KIND_A_DAY]
                 melodic = roomy or (melodic if song else [])  # --song still gets its song
-                last_song = next((h["mechanic"] for h in reversed(history)
-                                  if h.get("title", "").split(" #")[0] == SONG_TEMPLATE), None)
+                last_song = next((h["mechanic"] for h in reversed(history) if is_song(h)), None)
                 if len(melodic) > 1 and last_song in melodic:
                     melodic.remove(last_song)
                 want_song = bool(melodic)

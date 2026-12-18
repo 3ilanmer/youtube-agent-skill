@@ -230,6 +230,30 @@ def test_a_song_skips_a_kind_already_shown_twice_today():
     assert c["template"] == factory.SONG_TEMPLATE and c["mechanic"] in factory.MELODY_OK
 
 
+def _day(entries):
+    return [{"signature": f"{m}|{i}", "mechanic": m, "title": factory.SONG_TEMPLATE if is_song else "t"}
+            for i, (m, is_song) in enumerate(entries)]
+
+
+def test_a_day_a_song_behind_gets_a_song():
+    # 2026-12-19 first came out with one song in six (a 0.55 share expects three or four)
+    rules = dict(RULES, song={"share": 0.55}, posting=SIX_SLOTS, seasonal="December: carols")
+    history = _day([("giant_ball", True), ("orbit_duel", False), ("color_war", False),
+                    ("shape_fill", False), ("core_dive", False)])
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        assert c["template"] == factory.SONG_TEMPLATE, (seed, c["mechanic"])
+
+
+def test_a_day_a_song_ahead_skips_the_song():
+    rules = dict(RULES, song={"share": 0.3}, posting=SIX_SLOTS, seasonal="December: carols")
+    history = _day([("giant_ball", True), ("ring_tunnel", True), ("cut_crush", False),
+                    ("giant_ball", True), ("orbit_duel", False)])
+    for seed in range(60):
+        c = factory.sample_concept(np.random.default_rng(seed), history, rules, month=12)
+        assert c["template"] != factory.SONG_TEMPLATE, (seed, c["mechanic"])
+
+
 def test_a_week_of_six_a_day_keeps_every_day_varied():
     rules = dict(RULES, song={"share": 0.55}, posting=SIX_SLOTS, seasonal="December: carols")
     rng = np.random.default_rng(11)
@@ -249,6 +273,9 @@ def test_a_week_of_six_a_day_keeps_every_day_varied():
         assert (c["mechanic"], c["palette"]) not in looks, (c["mechanic"], c["palette"])
         history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
     assert songs >= 15  # still three or four songs a day
+    for d in range(1, 7):  # after the first day every day of six slots has two to four songs
+        day = history[6 * d:6 * d + 6]
+        assert 2 <= sum(h["title"] == factory.SONG_TEMPLATE for h in day) <= 4, d
 
 
 def test_shapes_contain_their_centre():
