@@ -24,7 +24,7 @@ The slots come from `posting.utc_slots` in `production_rules.json` (six a day fr
 | `ring_tunnel` | 100 to 1000 rotating rings; the camera zooms out as each breaks, aligned gaps chain into streaks | ESCAPED! | 18% |
 | `giant_ball` | a giant ball grows on every bounce and has to slip through a rotating gap | ESCAPED! or STUCK! | 12% |
 | `saw_cut` | a spinning saw halves pieces of a giant ball until there are N pieces | N PIECES! | 12% |
-| `color_war` | team balls repaint a grid (fixed named team colours); most cells at the buzzer wins | X WINS! | 6% |
+| `color_war` | team balls repaint a grid (fixed named team colours); a ball whose square gets painted over switches sides, and the war is played out headless first so only one with a clear winner (8+ points ahead) is shown | X WINS! | 6% |
 | `grow_ball` | the ball grows on every bounce, leaving outline art behind | FULL! | paused |
 | `pendulum_wave`, `ring_escape`, `split_overflow` | earlier mechanics, kept but paused | | 0% |
 
