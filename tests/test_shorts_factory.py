@@ -441,6 +441,49 @@ def test_color_war_concepts_keep_the_board_moving():
         assert m.flips / m.grid.size >= 0.3, c["params"]
 
 
+def test_color_wars_end_with_a_clear_winner():
+    # wars used to balance out near 25% each (27% vs 26% twice in a week): now a captured ball
+    # changes sides, and the war shown is one that a headless play-out ended with a clear winner
+    war = factory.MECHANICS["color_war"]
+    rng = np.random.default_rng(21)
+    variants = collections.Counter()
+    while min(variants["short"], variants["main"]) < 2:
+        c = factory.sample_concept(rng, [], RULES, force="color_war", month=6)
+        if variants[c["variant"]] >= 2:
+            continue
+        variants[c["variant"]] += 1
+        m, _ = factory.make(c, int(rng.integers(1 << 31)), rng)
+        assert c["params"]["picked"] is not None  # recorded with the video's params
+        m.render = False
+        factory.run(m, c["window"][1] + 4)
+        # the render replays the headless war exactly, so the clear lead is still there
+        assert m.lead() >= war.DECISIVE and not m.tie, c["params"]
+        assert m.captures > 0, c["params"]
+
+
+def test_a_ball_whose_square_is_painted_over_changes_sides():
+    war = factory.MECHANICS["color_war"]
+    p = {"cells": 16, "teams": 4, "balls_per_team": 1, "speed": 1000.0, "length": 13, "picked": 1}
+    m = war(np.random.default_rng(0), factory.ALL_PALETTES["frost"],
+            {"root": 60, "scale": factory.SCALES["major"]}, p)
+    m.grid[:] = 1
+    m.grid[5, 5] = 0
+    row_y = m.y0 + 5.5 * m.cs
+    painter = {"team": 0, "flash": 0.0, "pos": np.array([m.x0 + 6 * m.cs - m.br - 1, row_y]),
+               "vel": np.array([1000.0, 0.0])}  # its right edge crosses into square (5, 6) now
+    victim = {"team": 1, "flash": 0.0, "pos": np.array([m.x0 + 6.5 * m.cs, row_y]),
+              "vel": np.array([60.0, 80.0])}   # stands on square (5, 6)
+    bystander = {"team": 1, "flash": 0.0, "pos": np.array([m.x0 + 12.5 * m.cs, m.y0 + 12.5 * m.cs]),
+                 "vel": np.array([60.0, 80.0])}
+    m.balls = [painter, victim, bystander]
+    m.render = False
+    m.step(1.0 / (factory.FPS * m.substeps), 0.0)
+    assert m.grid[5, 6] == 0
+    assert victim["team"] == 0 and victim["flash"] == war.FLASH_S
+    assert bystander["team"] == 1 and bystander["flash"] == 0.0
+    assert m.captures == 1 and m.flips == 1
+
+
 def test_song_share_makes_guess_the_song_videos():
     import copy
     rules = copy.deepcopy(RULES)

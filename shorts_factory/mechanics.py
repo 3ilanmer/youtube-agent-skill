@@ -446,7 +446,18 @@ TEAM_QUADS = [("RED", "BLUE", "GREEN", "YELLOW"), ("PINK", "CYAN", "ORANGE", "PU
 
 
 class ColorWar(Mechanic):
-    """Team balls repaint the grid; the team owning most cells at the buzzer wins."""
+    """Team balls repaint the grid; the team owning most cells at the buzzer wins.
+
+    A ball whose square gets painted over by another team switches to that team. Without it the
+    war balances itself: a team that loses ground has its balls hemmed in, they hit the border
+    more often and win the squares back, so every war ended near 25% each (27% vs 26% on
+    2026-12-18 and on 2026-12-20). Losing squares now also costs balls, so a lead can grow. On
+    top of that the war is played out headless first, and only one with a clear winner is shown.
+    """
+
+    DECISIVE = 0.08   # the winner ends at least 8 points of the board ahead of the runner-up
+    PICK_TRIES = 40   # wars to play out headless before settling for the clearest one
+    FLASH_S = 0.5     # a captured ball flashes a white ring for this long
 
     def __init__(self, rng, pal, music, params):
         super().__init__(rng, pal, music, params)
@@ -456,6 +467,22 @@ class ColorWar(Mechanic):
         self.size = 960.0
         self.x0, self.y0 = CX - self.size / 2, CY - self.size / 2 + 30
         self.cs = self.size / self.n
+        self.br = self.cs * 0.42
+        self.length = p["length"]
+        # fixed, well-separated named colours: winter skins (all blues, all golds) made the teams
+        # look alike and the winner's name ("BLUE WINS!") meaningless
+        quad = TEAM_QUADS[int(rng.integers(len(TEAM_QUADS)))]
+        self.cols = [TEAM_RGB[name] for name in quad[:self.k]]
+        if p.get("picked") is None:
+            p["picked"] = self.pick(rng)
+        self.setup(p["picked"])
+        self.flips = 0
+        self.captures = 0
+
+    def setup(self, seed):
+        """The starting board. The war's own random stream comes from seed, so a headless
+        play-out and the real render with the same seed are the same war."""
+        self.wr = np.random.default_rng(seed)
         self.grid = np.zeros((self.n, self.n), np.int8)
         h = self.n // 2
         if self.k == 2:
@@ -466,23 +493,42 @@ class ColorWar(Mechanic):
             self.grid[h:, :h] = 2
             self.grid[h:, h:] = 3
             homes = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
-        # fixed, well-separated named colours: winter skins (all blues, all golds) made the teams
-        # look alike and the winner's name ("BLUE WINS!") meaningless
-        quad = TEAM_QUADS[int(rng.integers(len(TEAM_QUADS)))]
-        self.cols = [TEAM_RGB[name] for name in quad[:self.k]]
+        spread = 0.25 * self.size / 2  # a team's balls start apart, not as one blob
         self.balls = []
         for i, (hx, hy) in enumerate(homes):
-            for _ in range(p["balls_per_team"]):
-                a = rng.uniform(0, TAU)
+            for _ in range(self.p["balls_per_team"]):
+                a = self.wr.uniform(0, TAU)
                 self.balls.append({
-                    "team": i,
-                    "pos": np.array([self.x0 + hx * self.size + rng.uniform(-40, 40),
-                                     self.y0 + hy * self.size + rng.uniform(-40, 40)]),
-                    "vel": np.array([math.cos(a), math.sin(a)]) * p["speed"],
+                    "team": i, "flash": 0.0,
+                    "pos": np.array([self.x0 + hx * self.size + self.wr.uniform(-spread, spread),
+                                     self.y0 + hy * self.size + self.wr.uniform(-spread, spread)]),
+                    "vel": np.array([math.cos(a), math.sin(a)]) * self.p["speed"],
                 })
-        self.br = self.cs * 0.42
-        self.length = p["length"]
-        self.flips = 0
+
+    def shares(self):
+        counts = np.bincount(self.grid.ravel(), minlength=self.k)
+        return counts / counts.sum()
+
+    def lead(self):
+        """How far the leading team is ahead of the runner-up, as a share of the board."""
+        s = np.sort(self.shares())
+        return float(s[-1] - s[-2])
+
+    def pick(self, rng):
+        """Play wars out headless (same substeps as the render) and keep the first one that
+        ends with a clear winner, or the clearest of them all."""
+        dt = 1.0 / (FPS * self.substeps)
+        steps = int(round(self.length / dt))
+        best_lead, best = -1.0, None
+        for seed in rng.integers(1 << 30, size=self.PICK_TRIES):
+            self.setup(int(seed))
+            for _ in range(steps):
+                self.advance(dt)
+            if self.lead() > best_lead:
+                best_lead, best = self.lead(), int(seed)
+            if best_lead >= self.DECISIVE:
+                break
+        return best
 
     def cell_of(self, x, y):
         i = int((x - self.x0) // self.cs)
@@ -490,6 +536,42 @@ class ColorWar(Mechanic):
         if 0 <= i < self.n and 0 <= j < self.n:
             return j, i
         return None
+
+    def advance(self, dt):
+        """Move every ball one substep (physics only: no sound, no particles). Returns the
+        squares painted, as (cell, team, balls captured with it)."""
+        painted = []
+        for b in self.balls:
+            pos, vel = b["pos"], b["vel"]
+            pos += vel * dt
+            for axis, sx, sy in ((0, 1, 0), (0, -1, 0), (1, 0, 1), (1, 0, -1)):
+                c = self.cell_of(pos[0] + sx * self.br, pos[1] + sy * self.br)
+                if c is None or self.grid[c] == b["team"]:
+                    continue
+                self.grid[c] = b["team"]
+                # a ball standing on the square that was just painted over joins the painter
+                caught = [o for o in self.balls if o["team"] != b["team"] and self.cell_of(*o["pos"]) == c]
+                for o in caught:
+                    o["team"] = b["team"]
+                direction = sx if axis == 0 else sy
+                if vel[axis] * direction > 0:
+                    vel[axis] *= -1
+                painted.append((c, b["team"], caught))
+            if pos[0] - self.br < self.x0 and vel[0] < 0 or pos[0] + self.br > self.x0 + self.size and vel[0] > 0:
+                vel[0] *= -1
+            if pos[1] - self.br < self.y0 and vel[1] < 0 or pos[1] + self.br > self.y0 + self.size and vel[1] > 0:
+                vel[1] *= -1
+            if self.wr.random() < 0.002:
+                j = self.wr.uniform(-0.2, 0.2)
+                c_, s_ = math.cos(j), math.sin(j)
+                b["vel"] = vel = np.array([c_ * vel[0] - s_ * vel[1], s_ * vel[0] + c_ * vel[1]])
+            # avoid near-axis-aligned paths that ping-pong forever
+            ang = math.atan2(vel[1], vel[0]) % (math.pi / 2)
+            if ang < 0.2 or ang > math.pi / 2 - 0.2:
+                sp = math.hypot(*vel)
+                a = math.atan2(vel[1], vel[0]) + (0.25 if ang < 0.2 else -0.25)
+                b["vel"] = np.array([math.cos(a), math.sin(a)]) * sp
+        return painted
 
     def step(self, dt, t):
         if t >= self.length:
@@ -502,42 +584,24 @@ class ColorWar(Mechanic):
                 self.fanfare(t)
             return True
         for b in self.balls:
-            pos, vel = b["pos"], b["vel"]
-            pos += vel * dt
-            for axis, sx, sy in ((0, 1, 0), (0, -1, 0), (1, 0, 1), (1, 0, -1)):
-                px, py = pos[0] + sx * self.br, pos[1] + sy * self.br
-                c = self.cell_of(px, py)
-                if c is None:
-                    continue
-                if self.grid[c] != b["team"]:
-                    self.grid[c] = b["team"]
-                    direction = sx if axis == 0 else sy
-                    if vel[axis] * direction > 0:
-                        vel[axis] *= -1
-                    self.flips += 1
-                    self.play(t, None, 0.45 if self.k == 4 else 0.55)
-                    if self.render and self.fx.random() < 0.5:
-                        cx = self.x0 + (c[1] + 0.5) * self.cs
-                        cy = self.y0 + (c[0] + 0.5) * self.cs
-                        n = 6
-                        ang = self.fx.uniform(0, TAU, n)
-                        self.parts.burst(np.tile([cx, cy], (n, 1)),
-                                         np.stack([np.cos(ang), np.sin(ang)], 1) * 220,
-                                         np.tile(self.cols[b["team"]], (n, 1)), size=3, life=0.45)
-            if pos[0] - self.br < self.x0 and vel[0] < 0 or pos[0] + self.br > self.x0 + self.size and vel[0] > 0:
-                vel[0] *= -1
-            if pos[1] - self.br < self.y0 and vel[1] < 0 or pos[1] + self.br > self.y0 + self.size and vel[1] > 0:
-                vel[1] *= -1
-            if self.rng.random() < 0.002:
-                j = self.rng.uniform(-0.2, 0.2)
-                c_, s_ = math.cos(j), math.sin(j)
-                b["vel"] = vel = np.array([c_ * vel[0] - s_ * vel[1], s_ * vel[0] + c_ * vel[1]])
-            # avoid near-axis-aligned paths that ping-pong forever
-            ang = math.atan2(vel[1], vel[0]) % (math.pi / 2)
-            if ang < 0.2 or ang > math.pi / 2 - 0.2:
-                sp = math.hypot(*vel)
-                a = math.atan2(vel[1], vel[0]) + (0.25 if ang < 0.2 else -0.25)
-                b["vel"] = np.array([math.cos(a), math.sin(a)]) * sp
+            b["flash"] = max(0.0, b["flash"] - dt)
+        for c, team, caught in self.advance(dt):
+            self.flips += 1
+            self.play(t, None, 0.45 if self.k == 4 else 0.55)
+            if caught:
+                self.captures += len(caught)
+                self.play(t, None, 0.8, "pop")
+                for o in caught:
+                    o["flash"] = self.FLASH_S
+            if self.render and (caught or self.fx.random() < 0.5):
+                cx = self.x0 + (c[1] + 0.5) * self.cs
+                cy = self.y0 + (c[0] + 0.5) * self.cs
+                n = 18 if caught else 6
+                ang = self.fx.uniform(0, TAU, n)
+                self.parts.burst(np.tile([cx, cy], (n, 1)),
+                                 np.stack([np.cos(ang), np.sin(ang)], 1) * (320 if caught else 220),
+                                 np.tile((1.0, 1.0, 1.0) if caught else self.cols[team], (n, 1)),
+                                 size=3, life=0.45)
         return False
 
     def draw(self, cr, t):
@@ -555,6 +619,12 @@ class ColorWar(Mechanic):
             cr.set_source_rgba(1, 1, 1, 0.9)
             cr.arc(*b["pos"], self.br, 0, TAU)
             cr.stroke()
+            if b["flash"] > 0:  # just captured: a white ring spreads out (team colours vanish on their own squares)
+                f = b["flash"] / self.FLASH_S
+                cr.set_line_width(5)
+                cr.set_source_rgba(1, 1, 1, f)
+                cr.arc(*b["pos"], self.br * (1.2 + 1.6 * (1 - f)), 0, TAU)
+                cr.stroke()
 
     def hud(self, cr, t):
         counts = np.bincount(self.grid.ravel(), minlength=self.k)
