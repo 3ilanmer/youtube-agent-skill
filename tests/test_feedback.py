@@ -140,3 +140,12 @@ def test_short_share_stays_inside_the_rule_bounds():
     for _ in range(12):
         feedback.update_rules(rules, {}, better)
     assert rules["length"]["mix"]["12-20s"] == 0.85
+
+
+def test_cap_shares_moves_excess_to_others():
+    cap_shares = feedback.cap_shares
+    w = cap_shares({"a": 0.6, "b": 0.3, "c": 0.1}, 1.0, 0.4)
+    assert abs(w["a"] - 0.4) < 1e-9
+    assert abs(sum(w.values()) - 1.0) < 1e-9
+    assert w["b"] > 0.3 and w["c"] > 0.1 and w["b"] <= 0.4 + 1e-9
+    assert cap_shares({"a": 0.6, "b": 0.4}, 1.0, None) == {"a": 0.6, "b": 0.4}
