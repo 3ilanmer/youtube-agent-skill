@@ -244,6 +244,26 @@ def step(lift, n):
     return min(1 + MAX_STEP, max(1 - MAX_STEP, f))
 
 
+def cap_shares(w, total, cap):
+    """Keep any one mechanic at or below cap * total; the excess goes to the
+    others in proportion to their weight, so one winner can't crowd out the rest."""
+    if not cap or len(w) * cap < 1:
+        return w
+    w = dict(w)
+    for _ in range(len(w)):
+        hi = {k for k, v in w.items() if v > cap * total + 1e-9}
+        if not hi:
+            break
+        extra = sum(w[k] - cap * total for k in hi)
+        for k in hi:
+            w[k] = cap * total
+        rest = {k: v for k, v in w.items() if v < cap * total - 1e-9}
+        rs = sum(rest.values()) or 1.0
+        for k, v in rest.items():
+            w[k] = v + extra * v / rs
+    return w
+
+
 def update_rules(rules, by_cat, by_band):
     changes = []
     pri = rules["mechanics_priority"]
@@ -257,7 +277,9 @@ def update_rules(rules, by_cat, by_band):
     s = sum(new.values()) or 1.0
     new = {k: max(FLOOR, w * total / s) for k, w in new.items()}
     s = sum(new.values())
-    new = {k: round(w * total / s, 3) for k, w in new.items()}
+    new = {k: w * total / s for k, w in new.items()}
+    new = cap_shares(new, total, rules.get("feedback", {}).get("max_mechanic_share"))
+    new = {k: round(w, 3) for k, w in new.items()}
     for r in active:
         old = float(r["weight"])
         if abs(new[r["mechanic"]] - old) >= 0.005:
