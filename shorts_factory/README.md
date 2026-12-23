@@ -87,6 +87,7 @@ and another one is made. Check finished videos by hand with `python3 shorts_fact
 | `orbit_duel` | two named balls fight with orbiting satellites; hits take HP, every 3rd hit adds a satellite, the trailing ball spins faster | X WINS! | pick_a_side_battle |
 | `marble_race` | 5-6 named marbles race down pegs, ramps, spinners and funnels; the camera follows the leader | X WINS! | marble_race |
 | `gear_grind` | a spinning gear in the middle crushes every ball it touches, grows by that ball and spits out two new ones (fewer once the ring is crowded); live crushed counter, gear size and a balls-over-time graph | NO ROOM LEFT! | gear_crusher_multiply |
+| `string_cut` | a ball bounces down a well through a stack of string layers and snaps one whole layer per bounce; each layer holds ×2 or ×3 the strings of the one above (1, 2, 4 … up to millions), counts down the left edge, snapped strands swing down from the walls, and a STRINGS LEFT countdown runs to 0 | N CUT! | string_cut_multiply |
 
 The pick-a-side mechanics fill `{A}`, `{B}`, `{C}` in their titles from `params["title_fill"]`, and pre-run
 several launches to keep the one with the most lead changes or setbacks that still lands in the length window.
