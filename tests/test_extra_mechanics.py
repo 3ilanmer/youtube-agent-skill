@@ -99,3 +99,57 @@ def test_race_counters_freeze_at_the_finish():
     shown = _after_the_finish(m)
     assert shown and all(s == shown[0] for s in shown)
     assert min(shown[0]) == 0  # the winner is in
+
+
+def _string_cut_concept(rng, short):
+    for _ in range(60):
+        c = factory.sample_concept(rng, [], RULES, force="string_cut", month=6)
+        if (c["variant"] == "short") == short:
+            return c
+    pytest.skip("variant not drawn")
+
+
+@pytest.mark.parametrize("short", [True, False])
+def test_string_cut_snaps_one_growing_layer_per_bounce_down_to_zero(short):
+    from engine import FPS
+    from extra import string_cut as sc
+    rng = np.random.default_rng(21 + short)
+    c = _string_cut_concept(rng, short)
+    mech, _ = factory.make(c, 4321, rng)
+    assert mech is not None
+    mech.render = False
+    m, L = c["params"]["mult"], c["params"]["layers"]
+    assert mech.counts == [m ** k for k in range(L)]
+    assert c["N"] == mech.total == (m ** L - 1) // (m - 1)   # the title quotes the whole stack
+    dt = 1.0 / (FPS * mech.substeps)
+    cuts, prev, t = [], 0, 0.0
+    while mech.done_t is None and t < 45:
+        mech.step(dt, t)
+        mech.check(t)
+        if mech.cut != prev:
+            cuts.append(mech.cut - prev)
+            prev = mech.cut
+        t += dt
+    assert cuts == mech.counts                      # one whole layer per bounce, each m times the last
+    assert mech.total - mech.cut == 0 and mech.next == L
+    assert mech.sanity.v.get("outside_wall", 0.0) == 0.0
+    assert sc.WL + mech.r - 1e-6 <= mech.x <= sc.WR - mech.r + 1e-6
+    lo, hi = c["window"]
+    assert lo <= mech.done_t <= hi
+
+
+def test_string_cut_layer_labels_stay_short():
+    from extra.string_cut import compact
+    assert [compact(n) for n in (1, 6561, 59049, 1594323, 387420489, 1162261467)] == \
+        ["1", "6,561", "59K", "1.6M", "387M", "1.2B"]
+
+
+def test_titles_with_a_formatted_count_are_preferred_like_numbered_ones():
+    # "Can 1 ball cut all {N:,} strings?" is a numbered title too (numbers in titles: 1.33x)
+    rng = np.random.default_rng(11)
+    picks = []
+    for _ in range(60):
+        c = factory.sample_concept(rng, [], RULES, force="string_cut", month=6)
+        if c["template"] != factory.SONG_TEMPLATE:
+            picks.append("{N" in c["template"])
+    assert len(picks) >= 20 and sum(picks) / len(picks) > 0.6

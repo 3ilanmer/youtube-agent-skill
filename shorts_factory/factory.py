@@ -59,6 +59,7 @@ DEFAULT_RULES = {
         {"mechanic": "marble_race", "weight": 0.08},
         {"mechanic": "gear_crusher_multiply", "weight": 0.08},
         {"mechanic": "color_war", "weight": 0.06},
+        {"mechanic": "string_cut_multiply", "weight": 0.08},
         {"mechanic": "grow_ball", "weight": 0.0},
         {"mechanic": "pendulum_wave", "weight": 0.0},
     ],
@@ -380,7 +381,7 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
         song = bool(music["melody"]) and (want_song or rng.random() < 0.5)
         cands = [SONG_TEMPLATE] if song else templates_for(mech, rules)
         fresh = [c for c in cands if c.split(" #")[0] not in recent_titles] or cands
-        numbered = [c for c in fresh if "{N}" in c]
+        numbered = [c for c in fresh if "{N" in c]  # {N} or {N:,}
         if numbered and N is not None and rng.random() < 0.7:  # numbers in titles: 1.33x
             fresh = numbered
         template = str(rng.choice(fresh))
