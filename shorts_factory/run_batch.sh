@@ -26,7 +26,7 @@ for _ in $(seq "$count"); do
   fi
   day="${slot%%T*}"
   work="$(mktemp -d)"
-  python3 "$here/factory.py" --count 1 --out "$work" ${SHORTS_MECHANIC:+--mechanic "$SHORTS_MECHANIC"}
+  python3 "$here/factory.py" --count 1 --out "$work" --day "$day" ${SHORTS_MECHANIC:+--mechanic "$SHORTS_MECHANIC"}
   mkdir -p "$root/$day"
   cp "$work"/*.mp4 "$work"/*.json "$root/$day/"
   python3 "$here/next_slot.py" "$root" --record "$slot" "$work"/*.json

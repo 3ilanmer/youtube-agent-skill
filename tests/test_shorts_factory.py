@@ -516,6 +516,24 @@ def test_forced_song_uses_a_carol_in_december():
         factory.sample_concept(rng, [], rules, force="saw_cut", month=12, song=True)
 
 
+@pytest.mark.parametrize("day,carols,new_year", [
+    ("2026-12-25", True, False), ("2026-12-26", False, False), ("2026-12-31", False, True),
+    ("2027-01-01", False, True), ("2027-01-02", False, False)])
+def test_carols_stop_after_christmas_day(day, carols, new_year):
+    import datetime as dt
+    rules = dict(RULES, seasonal="December: Christmas/winter skins")
+    rng = np.random.default_rng(5)
+    history, tunes, winters = [], set(), set()
+    for _ in range(60):
+        c = factory.sample_concept(rng, history, rules, song=True, day=dt.date.fromisoformat(day))
+        tunes.add(c["music"]["melody"])
+        winters.add(c["winter"])
+        history.append({"signature": c["signature"], "mechanic": c["mechanic"], "title": c["template"]})
+    assert bool(tunes & set(factory.WINTER_MELODIES)) == carols
+    assert (True in winters) == carols
+    assert ("auld_lang_syne" in tunes) == new_year
+
+
 def test_melodies_are_playable_midi():
     from engine import MELODIES
     for name, notes in MELODIES.items():
