@@ -35,6 +35,7 @@ the same values built in as a fallback. Every title is checked: at most 8 words,
 bounce-driven mechanics can play a public-domain melody one note per bounce ("Guess the song").
 `song.share` in the rules file (e.g. `{"share": 0.33}`) makes that share of videos "Guess the song"
 videos on a melody mechanic (ring_tunnel, giant_ball, grow_ball); without it they come up by chance (~3%).
+Carols and winter skins stop with videos posted after December 25 (`--day` sets the posting date; `run_batch.sh` passes the slot's day). From then on songs come from the year-round tunes, plus Auld Lang Syne from December 29 to January 1.
 
 ## Adding a mechanic
 

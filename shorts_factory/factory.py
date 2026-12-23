@@ -28,7 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cairo  # noqa: E402
 import qc  # noqa: E402
 from engine import (ALL_PALETTES, CX, FPS, INSTRUMENTS, MELODIES, PALETTES, SCALES,  # noqa: E402
-                    WINTER_MELODIES, WINTER_PALETTES, Synth, VideoWriter, background_surface, draw_snow,
+                    NEW_YEAR_MELODIES, WINTER_MELODIES, WINTER_PALETTES, YEAR_ROUND_MELODIES, Synth,
+                    VideoWriter, background_surface, draw_snow,
                     render_audio,
                     text, wrap_lines, wrap_text)
 from mechanics import MECHANICS  # noqa: E402
@@ -252,11 +253,25 @@ def song_share(rules):
         return 0.0
 
 
-def sample_concept(rng, history, rules, force=None, month=None, song=False):
+LAST_CAROL_DAY = 25  # December: videos posted after Christmas Day drop the carols and winter skins
+
+
+def tunes_for(day, winter):
+    """The melodies a video posted on this day may play: carols only with the winter look,
+    Auld Lang Syne only from Dec 29 to Jan 1, the year-round tunes otherwise."""
+    if winter:
+        return WINTER_MELODIES
+    new_year = (day.month, day.day) in {(12, 29), (12, 30), (12, 31), (1, 1)}
+    return YEAR_ROUND_MELODIES + (NEW_YEAR_MELODIES if new_year else [])
+
+
+def sample_concept(rng, history, rules, force=None, month=None, song=False, day=None):
+    """day: the date the video is posted (default today); month alone means the first of it."""
     used = {h["signature"] for h in history}
     recent_titles = {h.get("title", "").split(" #")[0] for h in history[-12:]}
-    month = month or dt.datetime.now(dt.timezone.utc).month
-    seasonal = month == 12 and "december" in str(rules.get("seasonal", "")).lower()
+    today_utc = dt.datetime.now(dt.timezone.utc).date()
+    day = day or (dt.date(today_utc.year, month, 1) if month else today_utc)
+    seasonal = day.month == 12 and day.day <= LAST_CAROL_DAY and "december" in str(rules.get("seasonal", "")).lower()
     share = song_share(rules)
     if song and force and force not in MELODY_OK:
         raise ValueError(f"--song needs a melody mechanic {sorted(MELODY_OK)}, not {force}")
@@ -305,7 +320,7 @@ def sample_concept(rng, history, rules, force=None, month=None, song=False):
         music = {"root": int(rng.integers(55, 67)), "scale": str(rng.choice(list(SCALES))),
                  "instrument": str(rng.choice(INSTRUMENTS)), "melody": None}
         if mech in MELODY_OK and (want_song or rng.random() < (0.5 if winter else 0.2)):
-            tunes = WINTER_MELODIES if winter else list(MELODIES)
+            tunes = tunes_for(day, winter)
             # no tune twice in a day, and the pick is one of the tunes heard longest ago, so
             # tomorrow's songs are not yesterday's (shuffled first: unheard tunes tie)
             fresh = [str(t) for t in rng.permutation([t for t in tunes if t not in tunes_today] or tunes)]
@@ -605,8 +620,8 @@ def make(concept, seed, rng):
     return None, seed
 
 
-def produce(out_dir, rng, history, rules, force=None, song=False):
-    concept = sample_concept(rng, history, rules, force, song=song)
+def produce(out_dir, rng, history, rules, force=None, song=False, day=None):
+    concept = sample_concept(rng, history, rules, force, song=song, day=day)
     seed = int(rng.integers(1 << 31))
     mech, seed = make(concept, seed, rng)
     if mech is None:
@@ -664,6 +679,8 @@ def main():
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--mechanic", default=None, help="force one mechanic")
     ap.add_argument("--song", action="store_true", help="force a 'Guess the song' video (melody mechanic)")
+    ap.add_argument("--day", type=dt.date.fromisoformat, default=None,
+                    help="posting date YYYY-MM-DD, which decides the season (default: today)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rules = load_rules()
@@ -673,7 +690,7 @@ def main():
         tries += 1
         if tries > 4 * a.count + 4:
             sys.exit(f"gave up: only {made}/{a.count} renders passed tuning and qc")
-        if produce(a.out, rng, load_log(), rules, a.mechanic, a.song):
+        if produce(a.out, rng, load_log(), rules, a.mechanic, a.song, a.day):
             made += 1
 
 
