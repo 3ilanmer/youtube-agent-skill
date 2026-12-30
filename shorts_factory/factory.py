@@ -230,6 +230,13 @@ def is_song(row):
     return str(row.get("title", "")).split(" #")[0] == SONG_TEMPLATE
 
 
+def next_song_no(history):
+    """The number the next 'Guess the song' shows ("SONG 65"): one more than the last numbered
+    song in the log, which itself starts from the count of songs made before numbering."""
+    last = max((int(h.get("song_no") or 0) for h in history), default=0)
+    return max(last, sum(is_song(h) for h in history)) + 1
+
+
 def song_due(draw, share, today):
     """Whether this video is a 'Guess the song': the draw against the share decides, except that a
     day of posting slots stays near share x slots songs. Once the videos before this one in the day
@@ -531,6 +538,18 @@ def draw_hook(cr, hook, t):
     cr.restore()
 
 
+SONG_BADGE_Y = 138      # the episode number, above the question
+SONG_FOLLOW = "FOLLOW FOR THE NEXT SONG"  # shown over the handle once the payoff lands
+
+
+def draw_series(cr, mech, t, finale):
+    """A numbered song: its episode number all the way through, and a reason to follow at the end."""
+    text(cr, f"SONG {mech.song_no}", CX, SONG_BADGE_Y, 44, (0.95, 0.82, 0.45), outline=7)
+    if finale:
+        a = min(1.0, (t - mech.done_t) / 0.25)
+        text(cr, SONG_FOLLOW, CX, 1560, 50, (0.95, 0.82, 0.45), a, outline=8)
+
+
 def draw_frame(writer, mech, t, hook, bg, snow=False):
     cr = writer.ctx()
     cr.set_source_surface(background_surface(bg), 0, 0)
@@ -551,6 +570,8 @@ def draw_frame(writer, mech, t, hook, bg, snow=False):
     finale = mech.done_t is not None and t >= mech.done_t
     if not (finale and mech.hide_hook_in_finale):
         draw_hook(cr, hook, t)
+    if getattr(mech, "song_no", None):
+        draw_series(cr, mech, t, finale)
     text(cr, HANDLE, CX, 1625, 30, (1, 1, 1), 0.45, shadow=False)
     if finale:
         mech.finale_draw(cr, t)
@@ -633,6 +654,7 @@ def produce(out_dir, rng, history, rules, force=None, song=False, day=None):
         probe.render = False
         run(probe, concept["window"][1] + 4)
     title, full_title, tags, hook = make_title(concept, rules, rng, probe)
+    mech.song_no = next_song_no(history) if concept["template"] == SONG_TEMPLATE else None
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     vid = f"{stamp}-{concept['mechanic']}"
     path = os.path.join(out_dir, vid + ".mp4")
@@ -659,15 +681,17 @@ def produce(out_dir, rng, history, rules, force=None, song=False, day=None):
         "hook": hook, "title": full_title, "title_without_hashtags": title,
         "description": description(hook, concept), "hashtags": tags,
         "duration_s": round(end_t, 2), "payoff_at_s": round(done, 2) if done else None,
-        "outcome": mech.outcome, "thumbnail_frame_s": 1.0, "file": os.path.basename(path),
+        "song_no": mech.song_no, "outcome": mech.outcome, "thumbnail_frame_s": 1.0, "file": os.path.basename(path),
         "render_seconds": round(time.time() - t_start, 1),
         "physics": physics, "qc": "pass",
     }
     with open(os.path.join(out_dir, vid + ".json"), "w") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
+    logged = ["id", "created_utc", "mechanic", "signature", "hook", "title", "duration_s"]
+    if mech.song_no:
+        logged.append("song_no")
     with open(LOG, "a") as f:
-        f.write(json.dumps({k: meta[k] for k in ("id", "created_utc", "mechanic", "signature", "hook",
-                                                   "title", "duration_s")}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({k: meta[k] for k in logged}, ensure_ascii=False) + "\n")
     print(json.dumps(meta, ensure_ascii=False), flush=True)
     return meta
 

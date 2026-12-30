@@ -37,6 +37,10 @@ bounce-driven mechanics can play a public-domain melody one note per bounce ("Gu
 videos on a melody mechanic (ring_tunnel, giant_ball, grow_ball); without it they come up by chance (~3%).
 Carols and winter skins stop with videos posted after December 25 (`--day` sets the posting date; `run_batch.sh` passes the slot's day). From then on songs come from the year-round tunes, plus Auld Lang Syne from December 29 to January 1.
 
+Each "Guess the song" is a numbered episode: "SONG 65" stands above the question and the ending asks
+viewers to follow for the next one. The number (`song_no` in the json and the log) goes on from the log.
+The title stays the same, because the captions, the scheduling and the feedback run match on it.
+
 ## Adding a mechanic
 
 Subclass `mechanics.Mechanic` (`step`, `draw`, `hud`, `finale_text`, set `done_t` at the payoff) and
