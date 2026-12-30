@@ -539,3 +539,11 @@ def test_melodies_are_playable_midi():
     for name, notes in MELODIES.items():
         assert len(notes) >= 25, name
         assert all(48 <= n <= 84 for n in notes), name
+
+
+def test_song_numbers_continue_from_the_log():
+    song, other = {"title": factory.SONG_TEMPLATE + " #shorts"}, {"title": "t"}
+    assert factory.next_song_no([]) == 1
+    assert factory.next_song_no([song, other, song]) == 3
+    # numbered songs lead, also when a rejected video's log line was removed
+    assert factory.next_song_no([song, dict(song, song_no=65), other]) == 66
